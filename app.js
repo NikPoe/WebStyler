@@ -31,7 +31,20 @@ const profiles = [
   { name: 'Organic', paper: '#dee3cd', ink: '#263328', accent: '#3e5b3e', font: 'Georgia, serif', size: 8, space: 25, weight: 600, inset: 5, radius: 14 }
 ];
 
-const defaultDesign = { base: 0, blend: 1, mix: 60, spacing: 100, accent: null };
+const fonts = {
+  auto: ['Follow preset', ''],
+  'dm-sans': ['DM Sans', '"DM Sans", system-ui, sans-serif', 'DM+Sans:wght@400;500;600;700'],
+  'space-grotesk': ['Space Grotesk', '"Space Grotesk", system-ui, sans-serif', 'Space+Grotesk:wght@400;500;600;700'],
+  georgia: ['Georgia', 'Georgia, serif'],
+  palatino: ['Palatino', '"Palatino Linotype", Palatino, Georgia, serif'],
+  arial: ['Arial', 'Arial, sans-serif'],
+  system: ['System UI', 'system-ui, sans-serif'],
+  mono: ['Monospace', '"Courier New", monospace']
+};
+const defaultDesign = {
+  base: 0, blend: 1, mix: 60, spacing: 100, accent: null,
+  headingFont: 'auto', bodyFont: 'auto', 'type-size': 100, 'type-leading': 150
+};
 let design = { ...defaultDesign };
 let tokens;
 let noticeTimer;
@@ -68,8 +81,10 @@ function updateDesign() {
     '--sample-ink': mixColors(a.ink, b.ink, weight),
     '--sample-accent': design.accent ?? mixColors(a.accent, b.accent, weight),
     '--paper': mixColors(a.paper, b.paper, weight),
-    '--sample-font': weight >= 0.5 ? a.font : b.font,
-    '--sample-size': scalar('size').toFixed(2) + 'cqw',
+    '--sample-font': fonts[design.headingFont][1] || (weight >= 0.5 ? a.font : b.font),
+    '--sample-body-font': fonts[design.bodyFont][1] || 'Arial, sans-serif',
+    '--sample-leading': (design['type-leading'] / 100).toFixed(2),
+    '--sample-size': (scalar('size') * design['type-size'] / 100).toFixed(2) + 'cqw',
     '--sample-weight': String(Math.round(scalar('weight'))),
     '--sample-gap': (scalar('space') * design.spacing / 100).toFixed(1) + 'px',
     '--sample-inset': scalar('inset').toFixed(1) + '%',
@@ -89,6 +104,12 @@ function updateDesign() {
   byId('blend-label').textContent = b.name;
   byId('ink').value = tokens['--sample-accent'];
   byId('ink-value').textContent = byId('ink').value.toUpperCase();
+  byId('heading-font').value = design.headingFont;
+  byId('body-font').value = design.bodyFont;
+  byId('type-size').value = design['type-size'];
+  byId('type-leading').value = design['type-leading'];
+  byId('type-size-value').value = design['type-size'] + '%';
+  byId('type-leading-value').value = tokens['--sample-leading'];
 }
 
 function download(filename, contents, type) {
@@ -125,9 +146,17 @@ byId('blend').addEventListener('change', (event) => {
   design.blend = Number(event.target.value);
   updateDesign();
 });
-for (const key of ['mix', 'spacing']) {
+for (const key of ['mix', 'spacing', 'type-size', 'type-leading']) {
   byId(key).addEventListener('input', (event) => {
     design[key] = Number(event.target.value);
+    updateDesign();
+  });
+}
+for (const [id, key] of [['heading-font', 'headingFont'], ['body-font', 'bodyFont']]) {
+  const select = byId(id);
+  for (const [value, [label]] of Object.entries(fonts)) select.add(new Option(label, value));
+  select.addEventListener('change', () => {
+    design[key] = select.value;
     updateDesign();
   });
 }
@@ -141,9 +170,36 @@ byId('reset').addEventListener('click', () => {
   notify('Default design restored.');
 });
 byId('save').addEventListener('click', () => {
-  const css = ':root {\n' + Object.entries(tokens).map(([name, value]) => '  ' + name + ': ' + value + ';').join('\n') + '\n}\n';
+  const families = [...new Set([design.headingFont, design.bodyFont].map((id) => fonts[id][2]).filter(Boolean))];
+  const fontImport = families.length ? '@import url("https://fonts.googleapis.com/css2?family=' + families.join('&family=') + '&display=swap");\n\n' : '';
+  const css = fontImport + ':root {\n' + Object.entries(tokens).map(([name, value]) => '  ' + name + ': ' + value + ';').join('\n') + '\n}\n';
   download('forma-design-tokens.css', css, 'text/css');
   notify('Design tokens exported.');
+});
+
+byId('design-scope').addEventListener('change', (event) => {
+  const visible = event.target.value === 'component';
+  byId('component-label').hidden = !visible;
+  byId('component-name').hidden = !visible;
+  byId('component-name').required = visible;
+});
+
+byId('design-brief').addEventListener('submit', (event) => {
+  event.preventDefault();
+  try {
+    const brief = WEBSTYLER_TASTE.makeBrief({
+      goal: byId('design-goal').value,
+      scope: byId('design-scope').value,
+      component: byId('component-name').value,
+      projectKind: byId('project-kind').value,
+      locks: new FormData(event.currentTarget).getAll('lock'),
+      previewTokens: tokens
+    });
+    download('webstyler-design-brief.json', JSON.stringify(brief, null, 2) + '\n', 'application/json');
+    notify('AI brief exported.');
+  } catch (error) {
+    notify(error.message);
+  }
 });
 
 for (const control of ['mode', 'device']) {

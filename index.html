@@ -7,6 +7,7 @@
   <meta name="description" content="SITEFORGE AI workspace for website reviews and live design comparisons.">
   <title>Style Lab · Siteforge AI</title>
   <link rel="stylesheet" href="style.css">
+  <script src="taste-profile.js" defer></script>
   <script src="app.js" defer></script>
 </head>
 <body>
@@ -60,9 +61,22 @@
                 <section><h3>Style presets</h3><div class="presets" id="presets"></div></section>
                 <section><h3>Style mix</h3><label class="range-label" for="mix"><span>Primary weight</span><output id="mix-value" for="mix">60%</output></label><div class="mix-picker"><select id="blend" aria-label="Secondary style"></select></div><input id="mix" type="range" min="0" max="100" value="60"><div class="range-ends"><span id="base-label">Editorial</span><span id="blend-label">Minimal</span></div></section>
                 <section><h3>Design tokens</h3><label class="range-label" for="spacing"><span>Spacing</span><output id="spacing-value" for="spacing">100%</output></label><input id="spacing" type="range" min="65" max="135" value="100"><label class="color-label" for="ink">Accent color <span><input id="ink" type="color" value="#7d5139"><code id="ink-value">#7D5139</code></span></label></section>
+                <section class="type-controls"><h3>Typography</h3><label for="heading-font">Heading font</label><select id="heading-font"></select><label for="body-font">Body font</label><select id="body-font"></select><label class="range-label" for="type-size"><span>Heading scale</span><output id="type-size-value" for="type-size">100%</output></label><input id="type-size" type="range" min="75" max="135" value="100"><label class="range-label" for="type-leading"><span>Body line height</span><output id="type-leading-value" for="type-leading">1.50</output></label><input id="type-leading" type="range" min="125" max="190" value="150"></section>
               </div>
             </aside>
           </div>
+          <section class="panel brief" aria-labelledby="brief-title">
+            <header class="panel-head"><div><h2 id="brief-title">AI design brief</h2><p>Package your instructions and current preview for an MCP client.</p></div></header>
+            <form id="design-brief" class="brief-form">
+              <label for="design-goal">What should change?</label>
+              <textarea id="design-goal" required maxlength="2000" rows="3" placeholder="Give the homepage more breathing room and make the main action easier to find."></textarea>
+              <div class="brief-options">
+                <fieldset><legend>Scope</legend><label for="design-scope">Where should it change?</label><select id="design-scope"><option value="homepage">Homepage</option><option value="component">Named component</option><option value="site">Entire site</option></select><label for="component-name" id="component-label" hidden>Component name</label><input id="component-name" type="text" maxlength="120" hidden><label for="project-kind">Website type</label><select id="project-kind"><option value="auto">Detect from project</option><option value="software">Software</option><option value="gaming">Gaming</option><option value="tech">Technology</option><option value="product">Product</option><option value="service">Service</option><option value="place">Place</option></select></fieldset>
+                <fieldset><legend>Keep these intact</legend><label><input type="checkbox" name="lock" value="content" checked> Content</label><label><input type="checkbox" name="lock" value="brand" checked> Brand assets</label><label><input type="checkbox" name="lock" value="typography"> Preview typography</label><label><input type="checkbox" name="lock" value="colors"> Preview colors</label></fieldset>
+              </div>
+              <div class="brief-actions"><span>Taste Skill · Review required</span><button type="submit" class="button primary"><span data-icon="download"></span> Export AI brief</button></div>
+            </form>
+          </section>
         </div>
         <div id="other-page" hidden></div>
       </main>
