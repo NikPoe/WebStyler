@@ -15,6 +15,7 @@
     avif: 'image/avif', ico: 'image/x-icon', woff: 'font/woff', woff2: 'font/woff2', ttf: 'font/ttf',
     otf: 'font/otf', mp4: 'video/mp4', webm: 'video/webm', mp3: 'audio/mpeg', wav: 'audio/wav'
   };
+  const embeddedMedia = /data:((?:image|font|audio|video)\/[a-z\d.+-]+|application\/(?:font-woff2?|x-font-ttf|vnd\.ms-fontobject))(?:;[a-z\d-]+=[a-z\d.+-]+)*;base64,[a-z\d+/=\r\n\t ]+/gi;
   const protectedPart = (part) => part.startsWith('.') || ['node_modules', 'vendor', 'dist', '__macosx'].includes(part.toLowerCase()) ||
     /^(?:credentials|secrets?)(?:\.|$)|^package-lock\.json$/i.test(part);
   const cleanPath = (path) => typeof path === 'string' && path.length < 230 && !/[\\:?#\u0000-\u001f]/.test(path) &&
@@ -49,6 +50,38 @@
     node.dataset.error = String(error);
   }
   function textFile(path, value) { return { path, text: value }; }
+
+  // Keep the large binary contents of inline media in the browser. The agent
+  // works with ordinary asset paths, and its proposal is restored before use.
+  function prepareSource(runId) {
+    const dataToPath = new Map();
+    const media = new Map();
+    const mediaExt = { jpeg: 'jpg', 'svg+xml': 'svg', 'x-icon': 'ico', 'x-font-ttf': 'ttf', 'font-woff': 'woff', 'font-woff2': 'woff2' };
+    const source = [...files.values()].filter((file) => modelSource.test(file.path) && 'text' in file)
+      .map(({ path, text }) => ({
+        path,
+        content: text.replace(embeddedMedia, (match, mime) => {
+          const original = match.trimEnd();
+          if (!dataToPath.has(original)) {
+            const subtype = mime.toLowerCase().split('/')[1];
+            const extension = mediaExt[subtype] || subtype.replace(/[^a-z0-9]/g, '') || 'bin';
+            const asset = 'webstyler-embedded-' + runId + '-' + (media.size + 1) + '.' + extension;
+            dataToPath.set(original, asset);
+            media.set(asset, original);
+          }
+          return dataToPath.get(original) + match.slice(original.length);
+        })
+      }));
+    return { source, media };
+  }
+  function restoreEmbedded(result, runId, media) {
+    if (!media.size) return result;
+    const placeholder = new RegExp('webstyler-embedded-' + runId + '-[0-9]+\\.[a-z0-9]+', 'g');
+    return { ...result, files: result.files.map((file) => ({
+      ...file, content: file.content.replace(placeholder, (path) => media.get(path) ?? path)
+    })) };
+  }
+  const sourceForReview = (text = '') => text.replace(embeddedMedia, (_match, mime) => '[embedded ' + mime + ']');
 
   function openStorage() {
     return new Promise((resolve, reject) => {
@@ -450,7 +483,7 @@
     const rewritten = new Map();
     function asset(raw, from) {
       if (viewURLs.includes(raw)) return raw;
-      if (/^data:(?:image\/(?:png|jpe?g|gif|webp|avif)|font\/woff2?);base64,[a-z0-9+/=]+$/i.test(raw)) return raw;
+      if (/^data:(?:image\/(?:png|jpe?g|gif|webp|avif|svg\+xml|x-icon)|font\/woff2?);base64,[a-z0-9+/=\r\n\t ]+$/i.test(raw)) return raw.replace(/\s/g, '');
       const reference = localURL(raw, from);
       if (!reference) return '';
       const match = draft.get(reference.path);
@@ -589,8 +622,8 @@
     const details = $('.fe-source-review');
     details.hidden = !edited;
     if (!edited) details.open = false;
-    $('#fe-before').textContent = files.get(reviewPath)?.text ?? '';
-    $('#fe-after').textContent = edited?.content ?? '';
+    $('#fe-before').textContent = sourceForReview(files.get(reviewPath)?.text);
+    $('#fe-after').textContent = sourceForReview(edited?.content);
     for (const button of root.querySelectorAll('[data-fe="apply"]')) button.hidden = !edited || proposal?.qualityPass === 'preview';
     $('[data-fe="discard"]').hidden = !proposal || proposal.qualityPass === 'preview';
   }
@@ -604,26 +637,31 @@
     note('Submitting the website to Codex…');
     try {
       const session = await fetch('/api/editor-session', { signal: AbortSignal.timeout(10000) }).then((res) => res.json());
-      const included = [...files.values()].filter((file) => modelSource.test(file.path) && 'text' in file);
+      const { source, media } = prepareSource(runId);
+      const sourceNames = new Set(source.map((file) => file.path));
+      if (source.reduce((size, file) => size + file.content.length, 0) > 190000) {
+        throw new Error('The editable code exceeds 190,000 characters, even after removing embedded media. Open a smaller website folder.');
+      }
       const directionForRun = stronger ? Math.max(direction, 92) : direction;
       const userGoal = $('#fe-goal').value;
       const goal = stronger
         ? 'The earlier proposal did not visibly change ' + entry + '. Rebuild this page’s composition with a visibly different hero, section layout and hierarchy. Keep existing facts, destinations and functions. ' + userGoal.slice(0, 1500)
         : userGoal;
       const progressHeaders = { 'X-WebStyler-Session': session.token, 'X-WebStyler-Run': runId };
+      const payload = JSON.stringify({ entry: runEntry, style, intensity: directionForRun, goal, finish: withReview,
+        files: source, assets: [...media.keys(), ...[...files.keys()].filter((path) => !sourceNames.has(path))] });
+      if (new Blob([payload]).size > 900000) throw new Error('The editable code is too large to submit. Open a smaller website folder.');
       const run = { id: runId, withReview, started: Date.now(), invalidated: false };
       pendingRun = run;
       saveState();
       const response = await fetch('/api/redesign', {
         method: 'POST', headers: { 'Content-Type': 'application/json', ...progressHeaders },
         signal: AbortSignal.timeout(12000),
-        body: JSON.stringify({ entry: runEntry, style, intensity: directionForRun, goal, finish: withReview,
-          files: included.map(({ path, text }) => ({ path, content: text })),
-          assets: [...files.keys()].filter((path) => !included.some((file) => file.path === path)) })
+        body: payload
       });
       const acknowledgement = await response.json();
       if (!response.ok || acknowledgement.runId !== runId) throw new Error(acknowledgement.error || 'WebStyler did not accept the redesign.');
-      await monitorRun(run, session.token);
+      await monitorRun(run, session.token, media);
     } catch (error) {
       if (pendingRun && error.name === 'TimeoutError') {
         await monitorRun(pendingRun);
@@ -636,7 +674,7 @@
       note(error.message, true);
     }
   }
-  async function monitorRun(run, sessionToken) {
+  async function monitorRun(run, sessionToken, media = prepareSource(run.id).media) {
     working = true;
     updateControls();
     let previewOpened = proposal?.qualityPass === 'preview';
@@ -668,7 +706,7 @@
             note('Your code edits were saved while Codex was running. Start a new redesign to use those edits.');
             return;
           }
-          proposal = status.result;
+          proposal = restoreEmbedded(status.result, run.id, media);
           $('.fe-source-review').open = false;
           if (editorPanel !== 'code') editorPanel = proposal.files.length ? 'preview' : 'review';
           version = proposal.files.length ? 'compare' : 'draft';
@@ -681,7 +719,7 @@
         }
         if (!run.invalidated && !previewOpened && status.intermediate?.files.length) {
           previewOpened = true;
-          proposal = status.intermediate;
+          proposal = restoreEmbedded(status.intermediate, run.id, media);
           version = 'compare';
           if (editorPanel !== 'code') editorPanel = 'preview';
           refresh();

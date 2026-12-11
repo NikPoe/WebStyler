@@ -22,6 +22,8 @@ Use **Save & preview** or **Ctrl+S** in **Code** to open the saved draft. **New 
 
 **Second design pass** is enabled by default. Codex first sets the art direction and rewrites the site. WebStyler shows the first draft as soon as it arrives, while another Codex call reviews the source for navigation, composition, responsive layout and accessibility. The editor polls the local job and reconnects after a reload while the same local server is running. If the second pass fails, WebStyler keeps and labels the first proposal. Turn off the second pass for faster iteration.
 
+Base64 images and fonts embedded in source stay in the browser. Codex receives temporary filenames for them, and the editor restores the original media when displaying or exporting its proposal.
+
 ## Redesign Studio
 
 Open `/#redesign` to edit the Forma Studio starter. Add, reorder, hide, or remove sections, edit the navigation and page copy, change section layouts, and replace section images. The Design tab controls palette overrides, typography, spacing and corners. Edits are saved in the current browser and undoable during the session. Use Original and Draft to compare the starter and your current page.
