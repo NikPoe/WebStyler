@@ -36,6 +36,8 @@
   let timer;
   let viewURLs = [];
   let editorPanel = 'preview';
+  let sourceRevision = 0;
+  let finishMode = true;
   let previewWidth = 'desktop';
   let compareRun = 0;
   let storage;
@@ -61,7 +63,7 @@
     const tx = storage.transaction('projects', 'readwrite');
     tx.onerror = () => { $('#fe-storage').textContent = 'Browser storage is full. Export a ZIP to keep the draft.'; };
     tx.objectStore('projects').put({
-      files, originalFiles, project, entry, selected, style, direction, proposal, prior, version, previewWidth,
+      files, originalFiles, project, entry, selected, style, direction, proposal, prior, version, previewWidth, finishMode,
       goal: $('#fe-goal').value
     }, 'latest');
   }
@@ -78,6 +80,8 @@
         $('#fe-goal').value = saved.goal || '';
         $('#fe-strength').value = direction;
         $('#fe-value').value = direction + '%';
+        finishMode = saved.finishMode !== false;
+        $('#fe-finish').checked = finishMode;
         refresh();
         note(proposal?.files.length ? 'Saved Codex proposal restored.' : 'Saved website draft restored.');
       }
@@ -115,7 +119,10 @@
                   <div class="fe-frame-main"><span class="fe-frame-label" id="fe-frame-label" hidden>Codex proposal</span><iframe title="Website preview" sandbox="allow-same-origin" referrerpolicy="no-referrer"></iframe></div>
                 </div></div>
               </div>
-              <div class="fe-code" hidden><aside><div class="fe-files" aria-label="Source files"></div><div class="fe-code-actions"><label class="button fe-picker" for="fe-files-upload">Upload files</label><button type="button" class="button" data-fe="add">New file</button></div></aside><div class="fe-edit"><label id="fe-editor-label" for="fe-editor">Select a source file</label><textarea id="fe-editor" spellcheck="false" wrap="off" disabled></textarea></div></div>
+              <div class="fe-code" hidden><aside><div class="fe-files" aria-label="Source files"></div><div class="fe-code-actions"><label class="button fe-picker" for="fe-files-upload">Upload files</label><button type="button" class="button" data-fe="add">New file</button></div>
+                <form id="fe-new-file" class="fe-new-file" hidden><label for="fe-new-path">File path</label><input id="fe-new-path" type="text" required maxlength="229" placeholder="about.html"><button class="button" type="submit">Create file</button></form></aside>
+                <div class="fe-edit"><div class="fe-edit-bar"><label id="fe-editor-label" for="fe-editor">Select a source file</label><div class="fe-buttons"><button type="button" class="button" data-fe="save-code">Save code</button><button type="button" class="button primary" data-fe="preview-code">Save &amp; preview</button></div></div>
+                <textarea id="fe-editor" spellcheck="false" autocomplete="off" autocapitalize="off" wrap="off" aria-describedby="fe-editor-help"></textarea><p id="fe-editor-help">Edits are saved to the draft. Ctrl+S opens the updated preview.</p></div></div>
               <div class="fe-review" hidden><h3>Codex proposal</h3><p id="fe-summary">Run Codex to review its changes here.</p><ul class="fe-changed" hidden></ul><details class="fe-source-review" hidden><summary>Show source changes</summary><select id="fe-review-path" aria-label="Changed file"></select><div class="fe-diff"><div><h4>Before</h4><pre id="fe-before"></pre></div><div><h4>Proposed</h4><pre id="fe-after"></pre></div></div></details><div class="fe-buttons"><button type="button" class="button" data-fe-panel="preview">Back to preview</button><button type="button" class="button primary" data-fe="apply" hidden>Apply proposal</button><button type="button" class="button" data-fe="discard" hidden>Discard</button></div></div>
             </div>
             <footer class="fe-footer"><button type="button" class="button" data-fe="restore" disabled>Undo Codex changes</button><button type="button" class="button" data-fe="export" disabled>Export website ZIP ↓</button></footer>
@@ -124,6 +131,7 @@
             <header class="fe-toolbar"><div><h2>Design direction</h2><p>Pin the style before Codex runs.</p></div><span class="fe-agent">Codex</span></header>
             <div class="fe-options"><div class="fe-styles"></div><label class="fe-range" for="fe-strength"><span>Redesign intensity <output id="fe-value">80%</output></span><input id="fe-strength" type="range" min="0" max="100" value="80"><span class="fe-scale"><small>Refine</small><small>Rebuild</small></span></label>
               <label for="fe-goal">What should Codex keep or change?</label><textarea id="fe-goal" maxlength="1800" rows="4" placeholder="Keep the booking form and make the services easier to find."></textarea>
+              <label for="fe-finish" class="fe-finish"><input id="fe-finish" type="checkbox" checked><span><b>Second design pass</b><small>Review the first draft for polish and usability, then refine it. Takes longer.</small></span></label>
               <button type="button" class="button primary fe-run" data-fe="run" disabled>Redesign with Codex ↗</button>
               <p class="fe-muted">Running Codex sends the included web source to your signed-in Codex account. Uploaded scripts stay inactive in the preview.</p>
             </div>
@@ -168,16 +176,54 @@
     $('#fe-goal').oninput = saveState;
     $('#fe-entry').onchange = (event) => { entry = event.target.value; renderPreview(); saveState(); };
     $('#fe-review-path').onchange = (event) => { reviewPath = event.target.value; renderReview(); };
-    $('#fe-editor').oninput = (event) => {
-      const file = files.get(selected);
-      if (!file) return;
-      file.text = event.target.value;
-      if (proposal) { proposal = null; version = 'draft'; renderReview(); updateControls(); note('The draft changed. Run Codex again for a new proposal.'); }
-      clearTimeout(timer);
-      timer = setTimeout(() => { renderPreview(); saveState(); }, 120);
+    $('#fe-finish').onchange = (event) => { finishMode = event.target.checked; saveState(); };
+    $('#fe-editor').oninput = () => updateCode(false);
+    $('#fe-editor').onkeydown = (event) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
+        event.preventDefault();
+        updateCode(true);
+      }
+    };
+    $('#fe-new-file').onsubmit = (event) => {
+      event.preventDefault();
+      const path = $('#fe-new-path').value.trim();
+      if (!cleanPath(path) || !editable.test(path) || [...files.keys()].some((key) => key.toLowerCase() === path.toLowerCase())) {
+        note('Choose a new supported file path, such as about.html or css/theme.css.', true);
+        return;
+      }
+      files.set(path, textFile(path, '')); selected = path;
+      if (!entry && /\.html?$/i.test(path)) { entry = path; project ||= 'Website'; }
+      if (proposal) proposal = null;
+      version = 'draft';
+      sourceRevision++;
+      $('#fe-new-file').hidden = true;
+      $('#fe-new-path').value = '';
+      refresh();
+      $('#fe-editor').focus();
     };
     refresh();
     restoreState();
+  }
+
+  function updateCode(showPreview, announce = false) {
+    let file = files.get(selected);
+    if (typeof file?.text !== 'string') return;
+    const text = $('#fe-editor').value;
+    if (text !== file.text) {
+      files.set(selected, textFile(selected, text));
+      sourceRevision++;
+      proposal = null;
+      reviewPath = '';
+      renderReview();
+    }
+    version = 'draft';
+    if (showPreview && /\.html?$/i.test(selected)) entry = selected;
+    if (showPreview && entry) { editorPanel = 'preview'; refresh(); }
+    else { updateControls(); clearTimeout(timer); timer = setTimeout(saveState, 150); }
+    if (announce || showPreview) {
+      saveState();
+      note(entry ? 'Saved ' + selected + ' to the draft.' : 'Saved ' + selected + '. Add an HTML file for a preview.');
+    } else $('#fe-editor-help').textContent = 'Editing the draft. Ctrl+S applies the code and opens its preview.';
   }
 
   const maxBytes = 40000000;
@@ -485,7 +531,9 @@
     $('[data-fe="run"]').textContent = working ? 'Codex is redesigning…' : 'Redesign with Codex ↗';
     $('[data-fe="export"]').disabled = !entry;
     $('[data-fe="restore"]').disabled = !prior || working;
-    $('#fe-editor').readOnly = working;
+    const hasSource = typeof files.get(selected)?.text === 'string';
+    $('[data-fe="save-code"]').disabled = !hasSource;
+    $('[data-fe="preview-code"]').disabled = !hasSource;
   }
   function refresh() {
     $('#fe-name').textContent = project || 'Website canvas';
@@ -511,6 +559,7 @@
     $('#fe-editor-label').textContent = file?.path || 'Select a source file';
     $('#fe-editor').disabled = typeof file?.text !== 'string';
     $('#fe-editor').value = file?.text ?? '';
+    $('#fe-editor-help').textContent = file ? 'Changes go into the draft. Ctrl+S opens the updated preview.' : 'Open an HTML or CSS file, or create a new file.';
     renderReview();
     updateControls();
     renderPreview();
@@ -542,8 +591,12 @@
   async function runCodex(stronger = false) {
     if (!entry || working) return;
     working = true;
+    const revision = sourceRevision;
+    const runEntry = entry;
+    const withReview = finishMode;
+    let progress;
     updateControls();
-    note('Codex is reading the source and generating a reviewable proposal. This can take a few minutes.');
+    note(withReview ? 'Pass 1 of 2 · Codex is creating the design.' : 'Codex is creating the design.');
     try {
       const session = await fetch('/api/editor-session').then((res) => res.json());
       const included = [...files.values()].filter((file) => modelSource.test(file.path) && 'text' in file);
@@ -552,14 +605,28 @@
       const goal = stronger
         ? 'The earlier proposal did not visibly change ' + entry + '. Rebuild this page’s composition with a visibly different hero, section layout and hierarchy. Keep existing facts, destinations and functions. ' + userGoal.slice(0, 1500)
         : userGoal;
+      if (withReview) {
+        progress = setInterval(async () => {
+          try {
+            const response = await fetch('/api/redesign-progress', { headers: { 'X-WebStyler-Session': session.token } });
+            if (!response.ok) return;
+            const status = await response.json();
+            if (working && status.phase === 'review') note('Pass 2 of 2 · Codex is reviewing and refining the draft.');
+          } catch { /* The design request can finish even if progress cannot be polled. */ }
+        }, 4000);
+      }
       const response = await fetch('/api/redesign', {
         method: 'POST', headers: { 'Content-Type': 'application/json', 'X-WebStyler-Session': session.token },
-        body: JSON.stringify({ entry, style, intensity: directionForRun, goal,
+        body: JSON.stringify({ entry: runEntry, style, intensity: directionForRun, goal, finish: withReview,
           files: included.map(({ path, text }) => ({ path, content: text })),
           assets: [...files.keys()].filter((path) => !included.some((file) => file.path === path)) })
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || 'Codex did not return a proposal.');
+      if (revision !== sourceRevision) {
+        note('Code was edited while Codex was running. Your edits are saved. Run Codex again on the updated draft.');
+        return;
+      }
       proposal = result;
       $('.fe-source-review').open = false;
       editorPanel = result.files.length ? 'preview' : 'review';
@@ -567,10 +634,11 @@
         working = false;
         version = 'compare';
       } else version = 'draft';
-      note(result.files.length ? 'Codex proposed changes to ' + result.files.length + ' files.' : 'Codex returned no changes. Try a higher intensity or describe what should look different.', !result.files.length);
+      const outcome = result.qualityPass === 'reviewed' ? ' The second design pass is complete.' : result.qualityPass === 'skipped' ? ' The second pass did not finish, so this is the first proposal.' : '';
+      note(result.files.length ? 'Codex proposed changes to ' + result.files.length + ' files.' + outcome : 'Codex returned no changes. Try a higher intensity or describe what should look different.', !result.files.length);
       refresh();
     } catch (error) { note(error.message, true); }
-    finally { working = false; updateControls(); }
+    finally { clearInterval(progress); working = false; updateControls(); }
   }
 
   // Store entries without compression so the browser can export the complete folder without dependencies.
@@ -621,22 +689,22 @@
     if (feStyle) { style = feStyle; updateControls(); saveState(); return; }
     if (feVersion) { version = feVersion; updateControls(); renderPreview(); saveState(); return; }
     if (feWidth) { previewWidth = feWidth; renderPreview(); saveState(); return; }
-    if (fePanel) { editorPanel = fePanel; refresh(); return; }
+    if (fePanel) {
+      if (fePanel === 'code' && entry && (!selected || editorPanel === 'preview')) selected = entry;
+      if (editorPanel === 'code' && fePanel === 'preview' && typeof files.get(selected)?.text === 'string') { updateCode(true); return; }
+      editorPanel = fePanel; refresh();
+      if (fePanel === 'code' && !$('#fe-editor').disabled) $('#fe-editor').focus();
+      return;
+    }
     if (feFile) { selected = feFile; refresh(); return; }
     if (action === 'example' && !working && (!entry || confirm('Replace the currently open draft with the example?'))) {
       try { await loadExample(); } catch (error) { note(error.message, true); }
     }
     if (action === 'run') await runCodex();
     if (action === 'retry') await runCodex(true);
-    if (action === 'add' && !working) {
-      const path = prompt('File path, for example about.html or css/theme.css');
-      if (path === null) return;
-      if (!cleanPath(path) || !editable.test(path) || files.has(path)) { note('Choose a new supported file path.', true); return; }
-      files.set(path, textFile(path, '')); selected = path;
-      if (!entry && /\.html?$/i.test(path)) { entry = path; project ||= 'Website'; }
-      if (proposal) { proposal = null; version = 'draft'; }
-      refresh();
-    }
+    if (action === 'add') { $('#fe-new-file').hidden = false; $('#fe-new-path').focus(); }
+    if (action === 'save-code') updateCode(false, true);
+    if (action === 'preview-code') updateCode(true);
     if (action === 'discard') { proposal = null; version = 'draft'; refresh(); note('Proposal discarded.'); }
     if (action === 'apply' && proposal) {
       prior = new Map([...files].map(([key, value]) => [key, { ...value }]));

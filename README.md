@@ -18,6 +18,10 @@ Clicking **Redesign with Codex** sends supported source files and asset names to
 
 **Compare** shows the last draft and the new Codex proposal side by side. Choose **Codex** to open the result at full width. The editor saves the last website and any completed proposal in the current browser.
 
+Use **Save & preview** or **Ctrl+S** in **Code** to open the saved draft. **New file** accepts a relative path, so you can create another page or stylesheet without leaving the editor. Edits made while Codex is running are kept, and a proposal based on the old draft is discarded.
+
+**Second design pass** is enabled by default. Codex first sets the art direction and rewrites the site. Another Codex call reviews the changed source for navigation, composition, responsive layout and accessibility, then returns its refinements. If that pass fails, WebStyler labels the first proposal as such. Turn off the second pass for faster iteration.
+
 ## Redesign Studio
 
 Open `/#redesign` to edit the Forma Studio starter. Add, reorder, hide, or remove sections, edit the navigation and page copy, change section layouts, and replace section images. The Design tab controls palette overrides, typography, spacing and corners. Edits are saved in the current browser and undoable during the session. Use Original and Draft to compare the starter and your current page.
