@@ -50,17 +50,28 @@
       <div class="fe-studio">
         <div class="intro fe-intro">
           <div><div class="eyebrow">CODEX WEBSITE EDITOR</div><h1>Website redesign<span>.</span></h1><p>Open your website folder. Choose a direction and let Codex rebuild the design.</p></div>
-          <div class="fe-buttons"><input type="file" id="fe-upload" webkitdirectory multiple hidden><button type="button" class="button" data-fe="example">Load working example</button><button type="button" class="button primary" data-fe="upload">Open website folder ↗</button></div>
+          <div class="fe-buttons">
+            <input type="file" id="fe-upload" webkitdirectory multiple class="fe-picker-input">
+            <input type="file" id="fe-files-upload" multiple class="fe-picker-input" accept=".zip,.html,.htm,.css,.js,.mjs,.ts,.jsx,.tsx,.svg,.json,.txt,.md,.xml,.png,.jpg,.jpeg,.gif,.webp,.avif,.ico,.woff,.woff2,.ttf,.otf,.mp4,.webm,.mp3,.wav">
+            <button type="button" class="button" data-fe="example">Load working example</button>
+            <label class="button fe-picker" for="fe-upload">Open folder</label>
+            <label class="button primary fe-picker" for="fe-files-upload">Upload files or ZIP ↑</label>
+          </div>
         </div>
+        <div class="fe-status" id="fe-status" role="status" aria-live="polite">Ready to open a website.</div>
         <div class="fe-grid">
           <section class="panel fe-work" aria-label="Website editor">
             <header class="fe-toolbar"><div><h2 id="fe-name">Website canvas</h2><p id="fe-count">No folder opened</p></div>
               <div class="segmented" role="group" aria-label="Editor tab"><button type="button" data-fe-panel="preview">Preview</button><button type="button" data-fe-panel="code">Code</button><button type="button" data-fe-panel="review">Review</button></div></header>
             <div class="fe-body">
-              <div class="fe-preview"><div class="fe-clear"><div class="fe-grid-mark" aria-hidden="true">▧</div><h3>Open a website to begin</h3><p>Select the folder containing its HTML, CSS, scripts and assets, or start with the example.</p><button class="button primary" type="button" data-fe="upload">Open folder</button></div>
-                <div class="fe-browser" hidden><div class="fe-browser-bar"><select id="fe-entry" aria-label="Page to preview"></select><div class="segmented" role="group" aria-label="Version"><button type="button" data-fe-version="original">Original</button><button type="button" data-fe-version="draft">Draft</button><button type="button" data-fe-version="proposal">Codex</button></div><div class="segmented" role="group" aria-label="Preview width"><button type="button" data-fe-width="desktop" aria-label="Desktop">▱</button><button type="button" data-fe-width="phone" aria-label="Phone">▯</button></div></div><div class="fe-frame-wrap"><iframe title="Website preview" sandbox="allow-same-origin" referrerpolicy="no-referrer"></iframe></div></div></div>
-              <div class="fe-code" hidden><aside><div class="fe-files" aria-label="Source files"></div><button type="button" class="button" data-fe="add">Add file</button></aside><div class="fe-edit"><label id="fe-editor-label" for="fe-editor">Select a source file</label><textarea id="fe-editor" spellcheck="false" wrap="off" disabled></textarea></div></div>
-              <div class="fe-review" hidden><h3>Codex proposal</h3><p id="fe-summary">Run Codex to review its changes here.</p><select id="fe-review-path" aria-label="Changed file" hidden></select><div class="fe-diff" hidden><div><h4>Before</h4><pre id="fe-before"></pre></div><div><h4>Proposed</h4><pre id="fe-after"></pre></div></div><div class="fe-buttons"><button type="button" class="button primary" data-fe="apply" hidden>Apply proposal</button><button type="button" class="button" data-fe="discard" hidden>Discard</button></div></div>
+              <div class="fe-preview">
+                <div class="fe-clear"><div class="fe-grid-mark" aria-hidden="true">▧</div><h3 id="fe-empty-title">Open a website to begin</h3><p id="fe-empty-copy">Drop an HTML file, site files, or a ZIP here. You can also use the example.</p><label class="button primary fe-picker" for="fe-files-upload">Choose files</label></div>
+                <div class="fe-browser" hidden><div class="fe-browser-bar"><select id="fe-entry" aria-label="Page to preview"></select><div class="segmented" role="group" aria-label="Version"><button type="button" data-fe-version="original">Original</button><button type="button" data-fe-version="draft">Draft</button><button type="button" data-fe-version="proposal">Codex</button></div><div class="segmented" role="group" aria-label="Preview width"><button type="button" data-fe-width="desktop" aria-label="Desktop">▱</button><button type="button" data-fe-width="phone" aria-label="Phone">▯</button></div></div>
+                <div class="fe-result" hidden><div><strong>Codex redesign ready</strong><small id="fe-result-files"></small></div><div class="fe-buttons"><button type="button" class="button" data-fe-panel="review">Review files</button><button type="button" class="button primary" data-fe="apply">Apply design</button></div></div>
+                <div class="fe-frame-wrap"><iframe title="Website preview" sandbox="allow-same-origin" referrerpolicy="no-referrer"></iframe></div></div>
+              </div>
+              <div class="fe-code" hidden><aside><div class="fe-files" aria-label="Source files"></div><div class="fe-code-actions"><label class="button fe-picker" for="fe-files-upload">Upload files</label><button type="button" class="button" data-fe="add">New file</button></div></aside><div class="fe-edit"><label id="fe-editor-label" for="fe-editor">Select a source file</label><textarea id="fe-editor" spellcheck="false" wrap="off" disabled></textarea></div></div>
+              <div class="fe-review" hidden><h3>Codex proposal</h3><p id="fe-summary">Run Codex to review its changes here.</p><ul class="fe-changed" hidden></ul><details class="fe-source-review" hidden><summary>Show source changes</summary><select id="fe-review-path" aria-label="Changed file"></select><div class="fe-diff"><div><h4>Before</h4><pre id="fe-before"></pre></div><div><h4>Proposed</h4><pre id="fe-after"></pre></div></div></details><div class="fe-buttons"><button type="button" class="button" data-fe-panel="preview">Back to preview</button><button type="button" class="button primary" data-fe="apply" hidden>Apply proposal</button><button type="button" class="button" data-fe="discard" hidden>Discard</button></div></div>
             </div>
             <footer class="fe-footer"><button type="button" class="button" data-fe="restore" disabled>Undo Codex changes</button><button type="button" class="button" data-fe="export" disabled>Export website ZIP ↓</button></footer>
           </section>
@@ -73,7 +84,6 @@
             </div>
           </aside>
         </div>
-        <div class="fe-status" id="fe-status" role="status" aria-live="polite">Ready to open a website folder.</div>
       </div>`;
     $('.fe-styles').replaceChildren(...styles.map(([key, title, caption, color]) => {
       const button = document.createElement('button');
@@ -86,10 +96,24 @@
       return button;
     }));
     root.onclick = onClick;
-    $('#fe-upload').onchange = async (event) => {
-      const upload = [...event.target.files];
-      event.target.value = '';
-      try { await importFolder(upload); } catch (error) { note(error.message, true); }
+    for (const [selector, type] of [['#fe-upload', 'folder'], ['#fe-files-upload', 'files']]) {
+      $(selector).onchange = (event) => {
+        const upload = [...event.target.files];
+        event.target.value = '';
+        receiveUpload(upload, type);
+      };
+    }
+    const drop = $('.fe-body');
+    drop.ondragover = (event) => {
+      if (!event.dataTransfer.types.includes('Files')) return;
+      event.preventDefault();
+      drop.dataset.drop = 'true';
+    };
+    drop.ondragleave = (event) => { if (!drop.contains(event.relatedTarget)) delete drop.dataset.drop; };
+    drop.ondrop = (event) => {
+      event.preventDefault();
+      delete drop.dataset.drop;
+      receiveUpload([...event.dataTransfer.files], 'files');
     };
     $('#fe-strength').oninput = (event) => {
       direction = Number(event.target.value);
@@ -108,21 +132,122 @@
     refresh();
   }
 
-  async function importFolder(upload) {
-    if (!upload.length || working) return;
+  const maxBytes = 40000000;
+  const maxFiles = 450;
+
+  async function receiveUpload(upload, type) {
+    if (!upload.length) return;
+    if (working) { note('Wait for the current redesign before opening more files.', true); return; }
+    try {
+      const archive = upload.find((file) => /\.zip$/i.test(file.name));
+      if (archive && upload.length !== 1) throw new Error('Choose one ZIP at a time, or select individual site files.');
+      const replace = type === 'folder' || Boolean(archive);
+      const { batch, name } = archive ? await openZip(archive) : await openFiles(upload, type);
+      if (replace) installFolder(batch, name);
+      else mergeFiles(batch);
+    } catch (error) { note(error.message, true); }
+  }
+  async function addFile(batch, path, file) {
+    if (!cleanPath(path) || !publicFile.test(path)) return;
+    if ([...batch.keys()].some((key) => key.toLowerCase() === path.toLowerCase())) throw new Error('Two files have the same path: ' + path);
+    const type = binaryTypes[path.split('.').at(-1).toLowerCase()];
+    batch.set(path, editable.test(path) ? textFile(path, await file.text()) :
+      { path, blob: new Blob([file], { type: type || 'application/octet-stream' }) });
+  }
+  async function openFiles(upload, type) {
     const batch = new Map();
     const directory = upload[0].webkitRelativePath.split('/')[0] || 'Website';
     let bytes = 0;
     for (const file of upload) {
-      const path = file.webkitRelativePath.split('/').slice(1).join('/') || file.name;
+      const path = type === 'folder' ? file.webkitRelativePath.split('/').slice(1).join('/') || file.name : file.name;
       if (!cleanPath(path) || !publicFile.test(path)) continue;
       bytes += file.size;
-      if (batch.size >= 450 || bytes > 40000000) throw new Error('Choose a smaller folder (up to 450 public files and 40 MB).');
-      const type = binaryTypes[path.split('.').at(-1).toLowerCase()];
-      batch.set(path, editable.test(path) ? textFile(path, await file.text()) :
-        { path, blob: new Blob([file], { type: type || 'application/octet-stream' }) });
+      if (batch.size >= maxFiles || bytes > maxBytes) throw new Error('Choose fewer or smaller files (up to 450 and 40 MB).');
+      await addFile(batch, path, file);
     }
-    installFolder(batch, directory);
+    return { batch, name: directory };
+  }
+  async function openZip(file) {
+    if (file.size > maxBytes) throw new Error('Choose a ZIP under 40 MB.');
+    const buffer = await file.arrayBuffer();
+    const data = new DataView(buffer);
+    const text = new TextDecoder('utf-8', { fatal: true });
+    const bad = () => new Error('This ZIP could not be opened. Use a standard, unencrypted ZIP or upload the extracted files.');
+    let tail = data.byteLength - 22;
+    while (tail >= Math.max(0, data.byteLength - 65557) &&
+      (data.getUint32(tail, true) !== 0x06054b50 || tail + 22 + data.getUint16(tail + 20, true) !== data.byteLength)) tail--;
+    if (tail < Math.max(0, data.byteLength - 65557) || data.getUint16(tail + 4, true) || data.getUint16(tail + 6, true)) throw bad();
+    const count = data.getUint16(tail + 10, true);
+    let cursor = data.getUint32(tail + 16, true);
+    if (count > 1600 || cursor > tail) throw bad();
+    const candidates = [];
+    for (let index = 0; index < count; index++) {
+      if (cursor + 46 > tail || data.getUint32(cursor, true) !== 0x02014b50) throw bad();
+      const nameSize = data.getUint16(cursor + 28, true);
+      const end = cursor + 46 + nameSize + data.getUint16(cursor + 30, true) + data.getUint16(cursor + 32, true);
+      if (end > tail) throw bad();
+      let path;
+      try { path = text.decode(new Uint8Array(buffer, cursor + 46, nameSize)); } catch { throw bad(); }
+      if (cleanPath(path) && publicFile.test(path)) candidates.push({
+        path, method: data.getUint16(cursor + 10, true), flags: data.getUint16(cursor + 8, true),
+        packed: data.getUint32(cursor + 20, true), size: data.getUint32(cursor + 24, true), offset: data.getUint32(cursor + 42, true)
+      });
+      cursor = end;
+    }
+    if (candidates.length > maxFiles || candidates.reduce((sum, item) => sum + item.size, 0) > maxBytes) throw new Error('The extracted website must be under 450 files and 40 MB.');
+    const first = candidates[0]?.path.split('/')[0];
+    const prefix = first && candidates.every((item) => item.path.startsWith(first + '/')) ? first + '/' : '';
+    const batch = new Map();
+    for (const item of candidates) {
+      if ((item.flags & 1) || ![0, 8].includes(item.method) || item.offset + 30 > tail || data.getUint32(item.offset, true) !== 0x04034b50) throw bad();
+      const start = item.offset + 30 + data.getUint16(item.offset + 26, true) + data.getUint16(item.offset + 28, true);
+      if (start + item.packed > tail) throw bad();
+      const bytes = new Uint8Array(buffer, start, item.packed);
+      let contents = new Blob([bytes]);
+      if (item.method === 8) {
+        try {
+          const reader = contents.stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();
+          const parts = [];
+          let length = 0;
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            length += value.byteLength;
+            if (length > item.size) { await reader.cancel(); throw bad(); }
+            parts.push(value);
+          }
+          contents = new Blob(parts);
+        } catch { throw bad(); }
+      }
+      if (contents.size !== item.size) throw bad();
+      await addFile(batch, item.path.slice(prefix.length), contents);
+    }
+    return { batch, name: file.name.replace(/\.zip$/i, '') };
+  }
+  function mergeFiles(batch) {
+    if (!batch.size) throw new Error('No supported website files were selected. Try an HTML file, CSS, JavaScript, an image, or a ZIP.');
+    const merged = new Map(files);
+    const baseline = new Map(originalFiles);
+    for (const [path, file] of batch) {
+      const previous = [...merged.keys()].find((key) => key.toLowerCase() === path.toLowerCase());
+      const target = previous || path;
+      merged.set(target, { ...file, path: target });
+      if (!baseline.has(target)) baseline.set(target, { ...file, path: target });
+    }
+    if (merged.size > maxFiles || [...merged.values()].reduce((sum, item) =>
+      sum + (item.blob?.size ?? new Blob([item.text]).size), 0) > maxBytes) throw new Error('The combined project must be under 450 files and 40 MB.');
+    files = merged;
+    originalFiles = baseline;
+    project ||= batch.size === 1 ? batch.keys().next().value : 'Website files';
+    const firstHtml = [...files.keys()].filter((path) => /\.html?$/i.test(path)).sort((a, b) => a.length - b.length)[0];
+    entry ||= firstHtml ?? '';
+    if (!selected) selected = entry || [...files.values()].find((file) => 'text' in file)?.path || '';
+    proposal = null;
+    version = 'draft';
+    editorPanel = 'preview';
+    refresh();
+    note(entry ? 'Added ' + batch.size + (batch.size === 1 ? ' file. The website preview is ready.' : ' files. The website preview is ready.') :
+      'Files added. Upload an HTML page to open the website preview.');
   }
   function installFolder(batch, name) {
     const html = [...batch.keys()].filter((path) => /\.html?$/i.test(path)).sort((a, b) => a.length - b.length);
@@ -269,6 +394,8 @@
     $('.fe-review').hidden = editorPanel !== 'review';
     $('.fe-browser').hidden = !entry;
     $('.fe-clear').hidden = Boolean(entry);
+    $('#fe-empty-title').textContent = files.size ? 'Add an HTML page to preview' : 'Open a website to begin';
+    $('#fe-empty-copy').textContent = files.size ? 'Your other files are already available under Code.' : 'Drop an HTML file, site files, or a ZIP here. You can also use the example.';
     $('#fe-entry').replaceChildren(...[...files.keys()].filter((path) => /\.html?$/i.test(path)).map((path) => new Option(path, path)));
     $('#fe-entry').value = entry;
     $('.fe-files').replaceChildren(...[...files.values()].filter((file) => 'text' in file).map((file) => {
@@ -293,11 +420,21 @@
     const edited = proposal?.files.find((file) => file.path === reviewPath);
     $('#fe-review-path').replaceChildren(...(proposal?.files ?? []).map((file) => new Option(file.path, file.path)));
     $('#fe-review-path').value = reviewPath;
-    $('#fe-review-path').hidden = !edited;
-    $('.fe-diff').hidden = !edited;
+    $('.fe-result').hidden = !edited;
+    $('#fe-result-files').textContent = edited ? proposal.files.length + (proposal.files.length === 1 ? ' file changed' : ' files changed') : '';
+    const changed = $('.fe-changed');
+    changed.hidden = !edited;
+    changed.replaceChildren(...(proposal?.files ?? []).map((file) => {
+      const item = document.createElement('li');
+      item.textContent = file.path;
+      return item;
+    }));
+    const details = $('.fe-source-review');
+    details.hidden = !edited;
+    if (!edited) details.open = false;
     $('#fe-before').textContent = files.get(reviewPath)?.text ?? '';
     $('#fe-after').textContent = edited?.content ?? '';
-    $('[data-fe="apply"]').hidden = !edited;
+    for (const button of root.querySelectorAll('[data-fe="apply"]')) button.hidden = !edited;
     $('[data-fe="discard"]').hidden = !proposal;
   }
   async function runCodex() {
@@ -317,7 +454,8 @@
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || 'Codex did not return a proposal.');
       proposal = result;
-      editorPanel = 'review';
+      $('.fe-source-review').open = false;
+      editorPanel = result.files.length ? 'preview' : 'review';
       version = result.files.length ? 'proposal' : 'draft';
       note(result.files.length ? 'Codex proposed changes to ' + result.files.length + ' files.' : 'Codex did not propose any file changes.');
       refresh();
@@ -375,9 +513,6 @@
     if (feWidth) { $('.fe-frame-wrap').dataset.width = feWidth; return; }
     if (fePanel) { editorPanel = fePanel; refresh(); return; }
     if (feFile) { selected = feFile; refresh(); return; }
-    if (action === 'upload' && !working) {
-      if (!entry || confirm('Replace the currently open draft? Export it first to keep a copy.')) $('#fe-upload').click();
-    }
     if (action === 'example' && !working && (!entry || confirm('Replace the currently open draft with the example?'))) {
       try { await loadExample(); } catch (error) { note(error.message, true); }
     }

@@ -10,11 +10,11 @@ The **Design brief** exports a JSON snapshot of the user's goals, scope, protect
 
 ## Website Editor with Codex
 
-Open `/#editor` and choose **Open website folder** or **Load working example**. Open a static website folder with at least one HTML page. For a framework site, open its static export. Choose a style, set redesign intensity, and give Codex any requirements to preserve.
+Open `/#editor` and choose **Upload files or ZIP**, **Open folder**, or **Load working example**. You can also drop files onto the canvas. Individual uploads add to the open draft. A ZIP or folder opens a separate website and preserves relative paths. For a framework site, choose its static export. Choose a style, set redesign intensity, and tell Codex what to preserve.
 
 The local server uses the signed-in Codex CLI. Run `codex login` if needed. If Node cannot find the executable, set `WEBSTYLER_CODEX` to its absolute path before running `npm start`.
 
-Clicking **Redesign with Codex** sends supported source files and asset names to the signed-in model. The adapter runs Codex with a structured output schema, the pinned Taste guidance, and no shell tools. It returns replacements for imported source files as a proposal. Review the files or the proposal preview, apply or discard it, and export the open draft as a ZIP. Imported scripts and external requests are disabled in the preview; export preserves the original scripts. The folder on disk stays intact.
+Clicking **Redesign with Codex** sends supported source files and asset names to the signed-in model. The adapter runs Codex with a structured output schema, the pinned Taste guidance, and no shell tools. The proposed website opens in Preview as soon as Codex returns. Use Review for the changed file list and expand **Show source changes** to see replacement text. Apply or discard the proposal, then export the open draft as a ZIP. Imported scripts and external requests are disabled in the preview; export preserves the original scripts. The folder on disk stays intact.
 
 ## Redesign Studio
 
