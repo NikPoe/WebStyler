@@ -1,0 +1,44 @@
+import http from 'node:http';
+import { readFile } from 'node:fs/promises';
+
+const host = '127.0.0.1';
+const port = 8080;
+const files = new Map([
+  ['/', ['index.html', 'text/html; charset=utf-8']],
+  ['/index.html', ['index.html', 'text/html; charset=utf-8']],
+  ['/style.css', ['style.css', 'text/css; charset=utf-8']],
+  ['/app.js', ['app.js', 'text/javascript; charset=utf-8']],
+  ['/taste-profile.js', ['taste-profile.js', 'text/javascript; charset=utf-8']],
+  ['/residence.webp', ['residence.webp', 'image/webp']]
+]);
+
+const server = http.createServer(async (request, response) => {
+  if (request.method !== 'GET' && request.method !== 'HEAD') {
+    response.writeHead(405, { Allow: 'GET, HEAD' }).end();
+    return;
+  }
+  const route = request.url.split('?')[0];
+  const entry = files.get(route);
+  if (!entry) {
+    response.writeHead(404).end('Not found');
+    return;
+  }
+  const [filename, contentType] = entry;
+  try {
+    const body = await readFile(new URL(filename, import.meta.url));
+    response.writeHead(200, {
+      'Content-Type': contentType,
+      'Content-Length': body.length,
+      'Cache-Control': 'no-store'
+    });
+    response.end(request.method === 'HEAD' ? undefined : body);
+  } catch {
+    response.writeHead(500).end('Unable to read frontend file');
+  }
+});
+
+server.on('error', (error) => {
+  console.error(error.code === 'EADDRINUSE' ? 'Port 8080 is already in use.' : error.message);
+  process.exitCode = 1;
+});
+server.listen(port, host, () => console.log('WebStyler is ready at http://localhost:' + port));

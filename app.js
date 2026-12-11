@@ -196,7 +196,7 @@ byId('design-brief').addEventListener('submit', (event) => {
       previewTokens: tokens
     });
     download('webstyler-design-brief.json', JSON.stringify(brief, null, 2) + '\n', 'application/json');
-    notify('AI brief exported.');
+    notify('Design brief exported.');
   } catch (error) {
     notify(error.message);
   }

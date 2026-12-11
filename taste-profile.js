@@ -1,4 +1,4 @@
-// Shared by the browser export and the MCP adapter.
+// Taste design rules used by the browser export.
 globalThis.WEBSTYLER_TASTE = (() => {
   const revision = '952435f63acece7d2fcb4b4d3c1786c1c43603e0';
   const source = 'https://github.com/Leonxlnx/taste-skill';
