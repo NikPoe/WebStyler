@@ -24,6 +24,7 @@
         <p>MANAGE</p>
         <a href="#projects" data-route="projects"><span data-icon="folder"></span>Projects</a>
         <a href="#reports" data-route="reports"><span data-icon="file"></span>Reports</a>
+        <a href="#settings" data-route="settings"><span data-icon="gear"></span>Settings</a>
       </nav>
       <div class="project-foot"><span class="avatar">F</span><span><b>Forma Studio</b><small>Demo workspace</small></span></div>
     </aside>
@@ -62,6 +63,75 @@
                 <section><h3>Design tokens</h3><label class="range-label" for="spacing"><span>Spacing</span><output id="spacing-value" for="spacing">100%</output></label><input id="spacing" type="range" min="65" max="135" value="100"><label class="color-label" for="ink">Accent color <span><input id="ink" type="color" value="#7d5139"><code id="ink-value">#7D5139</code></span></label></section>
               </div>
             </aside>
+          </div>
+        </div>
+        <div id="settings-page" hidden>
+          <header class="intro">
+            <div>
+              <div class="eyebrow"><span data-icon="gear"></span> CONFIGURATION</div>
+              <h1>Settings<span>.</span></h1>
+              <p>Choose the model provider and the backend the Style Lab talks to.</p>
+            </div>
+            <div class="row">
+              <button type="button" class="button" id="settings-refresh"><span data-icon="reset"></span> Refresh status</button>
+              <button type="button" class="button primary" id="settings-save">Save settings</button>
+            </div>
+          </header>
+          <div class="settings-grid">
+            <div class="settings-col">
+              <section class="panel settings-panel" aria-labelledby="connection-title">
+                <header class="panel-head"><div><h2 id="connection-title">Backend connection</h2><p>Address of the running backend</p></div><span class="status" id="backend-status" data-state="wait"><i></i><span>Not checked</span></span></header>
+                <div class="settings-body">
+                  <div class="field">
+                    <label for="backend-url">Backend URL</label>
+                    <input id="backend-url" type="url" autocomplete="off" spellcheck="false" placeholder="http://127.0.0.1:8787">
+                    <p class="hint">Saved in this browser only. Start the backend with <code>cd backend &amp;&amp; npm start</code>.</p>
+                  </div>
+                  <div class="row">
+                    <button type="button" class="button" id="backend-test">Test connection</button>
+                    <span class="hint" id="backend-note">Not checked yet.</span>
+                  </div>
+                </div>
+              </section>
+              <section class="panel settings-panel" aria-labelledby="server-title">
+                <header class="panel-head"><div><h2 id="server-title">Server</h2><p>Limits and browser access</p></div></header>
+                <div class="settings-body">
+                  <div class="field">
+                    <label for="request-timeout">Request timeout (ms)</label>
+                    <input id="request-timeout" type="number" min="1000" max="600000" step="1000" value="120000">
+                  </div>
+                  <div class="field">
+                    <label for="cors-origin">CORS origin</label>
+                    <input id="cors-origin" type="text" spellcheck="false" value="*">
+                    <p class="hint">Use <code>*</code> for local development.</p>
+                  </div>
+                  <dl class="facts">
+                    <div><dt>Host</dt><dd id="server-host">—</dd></div>
+                    <div><dt>Port</dt><dd id="server-port">—</dd></div>
+                    <div><dt>Env file</dt><dd>backend/.env</dd></div>
+                  </dl>
+                </div>
+              </section>
+            </div>
+            <section class="panel settings-panel providers-panel" aria-labelledby="providers-title">
+              <header class="panel-head"><div><h2 id="providers-title">Model providers</h2><p>Pick a default and edit each provider</p></div></header>
+              <div class="settings-body">
+                <div class="field">
+                  <label for="default-provider">Default provider</label>
+                  <select id="default-provider">
+                    <option value="ollama">Ollama</option>
+                    <option value="anthropic">Claude API</option>
+                    <option value="openai">ChatGPT API</option>
+                  </select>
+                  <p class="hint">Used by calls that do not name a provider.</p>
+                </div>
+                <div class="row">
+                  <button type="button" class="button" id="provider-test">Test provider</button>
+                  <span class="hint" id="provider-note">No test yet.</span>
+                </div>
+                <div id="provider-blocks"></div>
+              </div>
+            </section>
           </div>
         </div>
         <div id="other-page" hidden></div>

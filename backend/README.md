@@ -17,11 +17,28 @@ Edit `.env` and set the key for the providers you use. Ollama needs no key.
 ## Run
 
 ```bash
-npm start          # HTTP: http://127.0.0.1:8787
+npm start          # HTTP and the Style Lab page: http://127.0.0.1:8787
 npm run start:stdio  # MCP over stdio, for MCP clients
 ```
 
 The `.env` file is optional. Real environment variables win over it.
+
+## Settings page (GUI)
+
+Open `http://127.0.0.1:8787` in a browser after `npm start`, then choose **Settings** in the sidebar.
+If you open `index.html` directly, set the backend URL on the page first.
+
+- Set the backend URL and press **Test connection**.
+- Choose the default provider.
+- Edit each provider: model, server or base URL, and API key.
+- Press **Test provider** to send one prompt.
+- Press **Save settings** to write the values to `backend/.env`.
+
+The page shows the state of each provider: `Key missing`, `Offline` or `Ready` with the model count.
+API keys are sent only to `127.0.0.1` and are stored in `backend/.env`. The browser never gets a saved key back.
+The backend URL is stored in this browser only.
+
+Settings endpoints: `GET /api/settings` returns the values without secrets. `PUT /api/settings` updates `.env` and applies the changes at runtime. Send `null` for `anthropicApiKey` or `openaiApiKey` to remove a key.
 
 ## Choose a provider
 

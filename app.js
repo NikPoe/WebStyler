@@ -13,7 +13,8 @@ const icons = {
   tablet: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M11 18h2"/>',
   mobile: '<rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/>',
   split: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M12 5v14"/>',
-  reset: '<path d="M3 11a9 9 0 1 1 2 7M3 5v6h6"/>'
+  reset: '<path d="M3 11a9 9 0 1 1 2 7M3 5v6h6"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>'
 };
 
 function renderIcons(root = document) {
@@ -172,6 +173,7 @@ const routes = {
   findings: ['Security & Bugs', 'Review sample findings by category, location and severity.'],
   repair: ['AI Repair', 'Review an example change before approving it.'],
   reports: ['Reports', 'Export the sample findings and review state.'],
+  settings: ['Settings', 'Choose the model provider and the backend settings.'],
   'style-lab': ['Style Lab', '']
 };
 const page = byId('other-page');
@@ -202,7 +204,9 @@ function showRoute() {
     else link.removeAttribute('aria-current');
   }
   byId('style-page').hidden = name !== 'style-lab';
-  page.hidden = name === 'style-lab';
+  byId('settings-page').hidden = name !== 'settings';
+  page.hidden = name === 'style-lab' || name === 'settings';
+  if (name === 'settings') { openSettings(); return; }
   if (page.hidden) return;
 
   const views = {
@@ -259,6 +263,241 @@ function showRoute() {
       'Demo patch state: ' + (approved ? 'approved' : 'awaiting review')].join('\n\n'), 'text/markdown');
   });
 }
+
+// --- Settings page ---------------------------------------------------------
+
+const BACKEND_STORAGE_KEY = 'siteforge.backendUrl';
+const DEFAULT_BACKEND_URL = 'http://127.0.0.1:8787';
+const PROVIDER_META = [
+  { id: 'ollama', label: 'Ollama', hint: 'Local models through the Ollama API. No API key needed.', model: 'llama3.2', base: 'http://127.0.0.1:11434', secret: false },
+  { id: 'anthropic', label: 'Claude API', hint: 'Anthropic Messages API. Needs an API key.', model: 'claude-sonnet-4-5', base: 'https://api.anthropic.com', secret: true },
+  { id: 'openai', label: 'ChatGPT API', hint: 'OpenAI Chat Completions API. Needs an API key.', model: 'gpt-4.1-mini', base: 'https://api.openai.com', secret: true }
+];
+
+let backendUrl = DEFAULT_BACKEND_URL;
+let settingsLoaded = false;
+let settingsBusy = false;
+
+try { backendUrl = localStorage.getItem(BACKEND_STORAGE_KEY) || DEFAULT_BACKEND_URL; }
+catch { /* The page works without browser storage. */ }
+
+function backendBase() {
+  return backendUrl.replace(/\/+$/, '');
+}
+
+async function backendRequest(path, { method = 'GET', body, timeout = 30000 } = {}) {
+  const response = await fetch(backendBase() + path, {
+    method,
+    headers: body ? { 'content-type': 'application/json' } : undefined,
+    body: body ? JSON.stringify(body) : undefined,
+    signal: AbortSignal.timeout(timeout)
+  });
+  let data = null;
+  try { data = await response.json(); } catch { /* Some replies have no JSON body. */ }
+  if (!response.ok) throw new Error((data && data.error) || 'The backend returned HTTP ' + response.status + '.');
+  return data;
+}
+
+function settingsField(name) {
+  return document.querySelector('#settings-page [data-field="' + name + '"]');
+}
+
+function buildProviderBlocks() {
+  byId('provider-blocks').innerHTML = PROVIDER_META.map((provider) => {
+    const id = provider.id;
+    const details = provider.secret
+      ? '<div class="field"><label for="p-' + id + '-key">API key</label><div class="key-row"><input id="p-' + id + '-key" data-field="' + id + 'ApiKey" type="password" autocomplete="new-password" spellcheck="false" placeholder="Paste API key"><label class="check"><input type="checkbox" data-field="' + id + 'Clear"> Remove key</label></div><p class="hint" data-role="key-hint">No key saved.</p></div>' +
+        '<div class="field"><label for="p-' + id + '-model">Model</label><input id="p-' + id + '-model" data-field="' + id + 'Model" type="text" list="p-' + id + '-models" spellcheck="false" value="' + provider.model + '"><datalist id="p-' + id + '-models"></datalist></div>' +
+        '<div class="field"><label for="p-' + id + '-base">Base URL</label><input id="p-' + id + '-base" data-field="' + id + 'BaseUrl" type="url" spellcheck="false" value="' + provider.base + '"></div>'
+      : '<div class="field"><label for="p-' + id + '-url">Server URL</label><input id="p-' + id + '-url" data-field="' + id + 'Url" type="url" spellcheck="false" value="' + provider.base + '"></div>' +
+        '<div class="field"><label for="p-' + id + '-model">Model</label><input id="p-' + id + '-model" data-field="' + id + 'Model" type="text" list="p-' + id + '-models" spellcheck="false" value="' + provider.model + '"><datalist id="p-' + id + '-models"></datalist></div>';
+    return '<section class="provider-block" data-provider="' + id + '">' +
+      '<div class="provider-head"><h3>' + provider.label + '</h3><span class="chip" data-role="status" data-state="wait">Checking…</span></div>' +
+      '<p class="hint">' + provider.hint + '</p>' + details +
+      '<p class="hint provider-detail" data-role="detail"></p></section>';
+  }).join('');
+}
+
+function applySettings(settings) {
+  const values = settings.values;
+  byId('default-provider').value = values.defaultProvider;
+  for (const key of ['ollamaUrl', 'ollamaModel', 'anthropicModel', 'anthropicBaseUrl', 'openaiModel', 'openaiBaseUrl']) {
+    const field = settingsField(key);
+    if (field) field.value = values[key] || '';
+  }
+  byId('request-timeout').value = values.requestTimeoutMs;
+  byId('cors-origin').value = values.corsOrigin;
+  byId('server-host').textContent = settings.server.host;
+  byId('server-port').textContent = String(settings.server.port);
+  applyKeyHint('anthropic', values.anthropicKeySet);
+  applyKeyHint('openai', values.openaiKeySet);
+}
+
+function applyKeyHint(provider, isSet) {
+  const hint = document.querySelector('#settings-page [data-provider="' + provider + '"] [data-role="key-hint"]');
+  const input = settingsField(provider + 'ApiKey');
+  const clear = settingsField(provider + 'Clear');
+  if (!hint || !input) return;
+  hint.textContent = isSet ? 'A key is saved. Leave this field empty to keep it.' : 'No key saved. Paste one to enable this provider.';
+  input.placeholder = isSet ? 'Key saved · leave empty to keep' : 'Paste API key';
+  input.value = '';
+  if (clear) clear.checked = false;
+}
+
+function applyProviderStatus(data) {
+  for (const provider of data.providers) {
+    const block = document.querySelector('#settings-page [data-provider="' + provider.id + '"]');
+    if (!block) continue;
+    const chip = block.querySelector('[data-role="status"]');
+    const detail = block.querySelector('[data-role="detail"]');
+    if (!provider.configured) {
+      chip.textContent = 'Key missing';
+      chip.dataset.state = 'wait';
+      detail.textContent = provider.apiKeyEnv ? 'Set ' + provider.apiKeyEnv + ' here or in backend/.env.' : '';
+    } else if (provider.reachable === false) {
+      chip.textContent = 'Offline';
+      chip.dataset.state = 'error';
+      detail.textContent = provider.error || 'The provider did not answer.';
+    } else {
+      chip.textContent = 'Ready · ' + provider.models.length + ' models';
+      chip.dataset.state = 'ready';
+      detail.textContent = 'Provider default: ' + provider.defaultModel + '.';
+    }
+    const list = byId('p-' + provider.id + '-models');
+    if (!list) continue;
+    const models = provider.models.slice(0, 300);
+    list.innerHTML = models.map((model) => '<option value="' + model.replace(/"/g, '&quot;') + '"></option>').join('');
+    const input = settingsField(provider.id + 'Model');
+    if (input && input.value && !models.includes(input.value)) {
+      list.insertAdjacentHTML('afterbegin', '<option value="' + input.value.replace(/"/g, '&quot;') + '"></option>');
+    }
+  }
+}
+
+function markBackend(connected, health, error) {
+  const status = byId('backend-status');
+  status.dataset.state = connected ? 'ready' : 'error';
+  status.querySelector('span').textContent = connected ? 'Connected' : 'Offline';
+  byId('backend-note').textContent = connected
+    ? health.service + ' ' + health.version + ' · default provider: ' + health.defaultProvider
+    : 'Cannot reach ' + backendBase() + '. ' + ((error && error.message) || 'Start the backend with npm start.');
+}
+
+async function loadSettingsPage() {
+  settingsBusy = true;
+  byId('backend-note').textContent = 'Loading backend settings…';
+  try {
+    const [health, settings, providers] = await Promise.all([
+      backendRequest('/api/health', { timeout: 5000 }),
+      backendRequest('/api/settings'),
+      backendRequest('/api/providers', { timeout: 20000 })
+    ]);
+    applySettings(settings);
+    applyProviderStatus(providers);
+    markBackend(true, health);
+    settingsLoaded = true;
+  } catch (error) {
+    markBackend(false, null, error);
+  } finally {
+    settingsBusy = false;
+  }
+}
+
+async function openSettings() {
+  byId('backend-url').value = backendUrl;
+  if (settingsLoaded || settingsBusy) return;
+  await loadSettingsPage();
+}
+
+async function testBackend() {
+  const url = byId('backend-url').value.trim();
+  const previous = backendBase();
+  if (url) {
+    backendUrl = url;
+    try { localStorage.setItem(BACKEND_STORAGE_KEY, backendUrl); } catch { /* Ignore storage errors. */ }
+  }
+  if (previous !== backendBase()) settingsLoaded = false;
+  byId('backend-note').textContent = 'Checking ' + backendBase() + '…';
+  try {
+    const health = await backendRequest('/api/health', { timeout: 5000 });
+    markBackend(true, health);
+    if (!settingsLoaded) await loadSettingsPage();
+  } catch (error) {
+    markBackend(false, null, error);
+    settingsLoaded = false;
+  }
+}
+
+async function saveSettings() {
+  if (settingsBusy) return;
+  const payload = {
+    defaultProvider: byId('default-provider').value,
+    ollamaUrl: settingsField('ollamaUrl').value,
+    ollamaModel: settingsField('ollamaModel').value,
+    anthropicModel: settingsField('anthropicModel').value,
+    anthropicBaseUrl: settingsField('anthropicBaseUrl').value,
+    openaiModel: settingsField('openaiModel').value,
+    openaiBaseUrl: settingsField('openaiBaseUrl').value,
+    requestTimeoutMs: Number(byId('request-timeout').value),
+    corsOrigin: byId('cors-origin').value
+  };
+  for (const provider of ['anthropic', 'openai']) {
+    const input = settingsField(provider + 'ApiKey');
+    const clear = settingsField(provider + 'Clear');
+    if (clear && clear.checked) payload[provider + 'ApiKey'] = null;
+    else if (input && input.value.trim()) payload[provider + 'ApiKey'] = input.value.trim();
+  }
+  const button = byId('settings-save');
+  button.disabled = true;
+  try {
+    const settings = await backendRequest('/api/settings', { method: 'PUT', body: payload, timeout: 10000 });
+    applySettings(settings);
+    settingsLoaded = true;
+    notify('Settings saved to backend/.env.');
+    const [health, providers] = await Promise.all([
+      backendRequest('/api/health', { timeout: 5000 }),
+      backendRequest('/api/providers', { timeout: 20000 })
+    ]);
+    applyProviderStatus(providers);
+    markBackend(true, health);
+  } catch (error) {
+    notify('Could not save settings: ' + error.message);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function testProvider() {
+  const provider = byId('default-provider').value;
+  const field = settingsField(provider + 'Model');
+  const model = field ? field.value.trim() : '';
+  const note = byId('provider-note');
+  note.textContent = 'Asking ' + provider + '…';
+  const started = performance.now();
+  try {
+    const result = await backendRequest('/api/ask', {
+      method: 'POST',
+      body: Object.assign({ prompt: 'Reply with the single word: ok', provider }, model ? { model } : {}),
+      timeout: 180000
+    });
+    const reply = String(result.text || '').trim().slice(0, 80) || '(empty reply)';
+    note.textContent = result.model + ' · ' + Math.round(performance.now() - started) + ' ms · "' + reply + '"';
+    notify('The provider answered.');
+  } catch (error) {
+    note.textContent = 'Test failed: ' + error.message;
+    notify('The provider test failed: ' + error.message);
+  }
+}
+
+buildProviderBlocks();
+byId('backend-url').value = backendUrl;
+byId('settings-refresh').addEventListener('click', () => {
+  settingsLoaded = false;
+  loadSettingsPage();
+});
+byId('settings-save').addEventListener('click', saveSettings);
+byId('backend-test').addEventListener('click', testBackend);
+byId('provider-test').addEventListener('click', testProvider);
 
 renderIcons();
 updateDesign();
