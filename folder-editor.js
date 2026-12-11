@@ -36,6 +36,10 @@
   let timer;
   let viewURLs = [];
   let editorPanel = 'preview';
+  let previewWidth = 'desktop';
+  let compareRun = 0;
+  let storage;
+  let restoring = true;
   const $ = (selector) => root.querySelector(selector);
   function note(message, error = false) {
     const node = $('#fe-status');
@@ -43,6 +47,43 @@
     node.dataset.error = String(error);
   }
   function textFile(path, value) { return { path, text: value }; }
+
+  function openStorage() {
+    return new Promise((resolve, reject) => {
+      const request = indexedDB.open('webstyler-folder-editor', 1);
+      request.onupgradeneeded = () => request.result.createObjectStore('projects');
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+  }
+  function saveState() {
+    if (!storage || restoring || !files.size) return;
+    const tx = storage.transaction('projects', 'readwrite');
+    tx.onerror = () => { $('#fe-storage').textContent = 'Browser storage is full. Export a ZIP to keep the draft.'; };
+    tx.objectStore('projects').put({
+      files, originalFiles, project, entry, selected, style, direction, proposal, prior, version, previewWidth,
+      goal: $('#fe-goal').value
+    }, 'latest');
+  }
+  async function restoreState() {
+    try {
+      storage = await openStorage();
+      const saved = await new Promise((resolve, reject) => {
+        const request = storage.transaction('projects').objectStore('projects').get('latest');
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      if (!files.size && saved?.files instanceof Map && saved.originalFiles instanceof Map) {
+        ({ files, originalFiles, project, entry, selected, style, direction, proposal, prior, version, previewWidth } = saved);
+        $('#fe-goal').value = saved.goal || '';
+        $('#fe-strength').value = direction;
+        $('#fe-value').value = direction + '%';
+        refresh();
+        note(proposal?.files.length ? 'Saved Codex proposal restored.' : 'Saved website draft restored.');
+      }
+    } catch { $('#fe-storage').textContent = 'Browser storage is unavailable. Export a ZIP to keep the draft.'; }
+    finally { restoring = false; saveState(); }
+  }
   function mount(node) {
     if (root === node && node.querySelector('.fe-studio')) return;
     root = node;
@@ -58,7 +99,7 @@
             <label class="button primary fe-picker" for="fe-files-upload">Upload files or ZIP ↑</label>
           </div>
         </div>
-        <div class="fe-status" id="fe-status" role="status" aria-live="polite">Ready to open a website.</div>
+          <div class="fe-status" id="fe-status" role="status" aria-live="polite">Ready to open a website.</div><p id="fe-storage" class="fe-storage"></p>
         <div class="fe-grid">
           <section class="panel fe-work" aria-label="Website editor">
             <header class="fe-toolbar"><div><h2 id="fe-name">Website canvas</h2><p id="fe-count">No folder opened</p></div>
@@ -66,9 +107,13 @@
             <div class="fe-body">
               <div class="fe-preview">
                 <div class="fe-clear"><div class="fe-grid-mark" aria-hidden="true">▧</div><h3 id="fe-empty-title">Open a website to begin</h3><p id="fe-empty-copy">Drop an HTML file, site files, or a ZIP here. You can also use the example.</p><label class="button primary fe-picker" for="fe-files-upload">Choose files</label></div>
-                <div class="fe-browser" hidden><div class="fe-browser-bar"><select id="fe-entry" aria-label="Page to preview"></select><div class="segmented" role="group" aria-label="Version"><button type="button" data-fe-version="original">Original</button><button type="button" data-fe-version="draft">Draft</button><button type="button" data-fe-version="proposal">Codex</button></div><div class="segmented" role="group" aria-label="Preview width"><button type="button" data-fe-width="desktop" aria-label="Desktop">▱</button><button type="button" data-fe-width="phone" aria-label="Phone">▯</button></div></div>
+                <div class="fe-browser" hidden><div class="fe-browser-bar"><select id="fe-entry" aria-label="Page to preview"></select><div class="segmented" role="group" aria-label="Version"><button type="button" data-fe-version="original">Original</button><button type="button" data-fe-version="draft">Draft</button><button type="button" data-fe-version="proposal">Codex</button><button type="button" data-fe-version="compare">Compare</button></div><div class="segmented" role="group" aria-label="Preview width"><button type="button" data-fe-width="desktop" aria-label="Desktop">▱</button><button type="button" data-fe-width="phone" aria-label="Phone">▯</button></div></div>
                 <div class="fe-result" hidden><div><strong>Codex redesign ready</strong><small id="fe-result-files"></small></div><div class="fe-buttons"><button type="button" class="button" data-fe-panel="review">Review files</button><button type="button" class="button primary" data-fe="apply">Apply design</button></div></div>
-                <div class="fe-frame-wrap"><iframe title="Website preview" sandbox="allow-same-origin" referrerpolicy="no-referrer"></iframe></div></div>
+                <div class="fe-compare-note" hidden><span id="fe-compare-message" role="status"></span><button type="button" class="button" data-fe="retry" hidden>Try a stronger redesign</button></div>
+                <div class="fe-frame-wrap">
+                  <div class="fe-frame-prev" hidden><span class="fe-frame-label">Before Codex</span><iframe title="Before Codex" sandbox="allow-same-origin" referrerpolicy="no-referrer"></iframe></div>
+                  <div class="fe-frame-main"><span class="fe-frame-label" id="fe-frame-label" hidden>Codex proposal</span><iframe title="Website preview" sandbox="allow-same-origin" referrerpolicy="no-referrer"></iframe></div>
+                </div></div>
               </div>
               <div class="fe-code" hidden><aside><div class="fe-files" aria-label="Source files"></div><div class="fe-code-actions"><label class="button fe-picker" for="fe-files-upload">Upload files</label><button type="button" class="button" data-fe="add">New file</button></div></aside><div class="fe-edit"><label id="fe-editor-label" for="fe-editor">Select a source file</label><textarea id="fe-editor" spellcheck="false" wrap="off" disabled></textarea></div></div>
               <div class="fe-review" hidden><h3>Codex proposal</h3><p id="fe-summary">Run Codex to review its changes here.</p><ul class="fe-changed" hidden></ul><details class="fe-source-review" hidden><summary>Show source changes</summary><select id="fe-review-path" aria-label="Changed file"></select><div class="fe-diff"><div><h4>Before</h4><pre id="fe-before"></pre></div><div><h4>Proposed</h4><pre id="fe-after"></pre></div></div></details><div class="fe-buttons"><button type="button" class="button" data-fe-panel="preview">Back to preview</button><button type="button" class="button primary" data-fe="apply" hidden>Apply proposal</button><button type="button" class="button" data-fe="discard" hidden>Discard</button></div></div>
@@ -118,8 +163,10 @@
     $('#fe-strength').oninput = (event) => {
       direction = Number(event.target.value);
       $('#fe-value').value = direction + '%';
+      saveState();
     };
-    $('#fe-entry').onchange = (event) => { entry = event.target.value; renderPreview(); };
+    $('#fe-goal').oninput = saveState;
+    $('#fe-entry').onchange = (event) => { entry = event.target.value; renderPreview(); saveState(); };
     $('#fe-review-path').onchange = (event) => { reviewPath = event.target.value; renderReview(); };
     $('#fe-editor').oninput = (event) => {
       const file = files.get(selected);
@@ -127,9 +174,10 @@
       file.text = event.target.value;
       if (proposal) { proposal = null; version = 'draft'; renderReview(); updateControls(); note('The draft changed. Run Codex again for a new proposal.'); }
       clearTimeout(timer);
-      timer = setTimeout(renderPreview, 300);
+      timer = setTimeout(() => { renderPreview(); saveState(); }, 120);
     };
     refresh();
+    restoreState();
   }
 
   const maxBytes = 40000000;
@@ -285,16 +333,68 @@
     viewURLs.push(url);
     return url;
   };
+  function previewSignature(frame) {
+    const doc = frame.contentDocument;
+    const window = frame.contentWindow;
+    if (!doc?.body || !window) return '';
+    const props = ['display', 'backgroundColor', 'color', 'fontFamily', 'fontSize', 'fontWeight',
+      'textAlign', 'gridTemplateColumns', 'borderRadius', 'borderColor', 'borderStyle', 'objectFit', 'boxShadow', 'opacity'];
+    const elements = [doc.body, ...doc.body.querySelectorAll('header,nav,main,section,article,footer,h1,h2,h3,p,a,button,img')].slice(0, 100);
+    return JSON.stringify(elements.flatMap((element) => {
+      const bounds = element.getBoundingClientRect();
+      const style = window.getComputedStyle(element);
+      if (!bounds.width || !bounds.height || style.visibility === 'hidden') return [];
+      const geometry = [bounds.x + window.scrollX, bounds.y + window.scrollY, bounds.width, bounds.height].map(Math.round);
+      return [[element.tagName, geometry, props.map((property) => style[property]),
+        element.matches('h1,h2,h3,p,a,button') ? element.textContent.trim().replace(/\s+/g, ' ').slice(0, 120) : '']];
+    }));
+  }
   function renderPreview(hash = '') {
     if (!entry || editorPanel !== 'preview') return;
-    const frame = $('.fe-browser iframe');
-    const active = version === 'original' ? originalFiles : files;
-    const draft = new Map(active);
-    if (version === 'proposal' && proposal) for (const edit of proposal.files) draft.set(edit.path, textFile(edit.path, edit.content));
-    const file = draft.get(entry);
-    if (!file?.text) { frame.srcdoc = '<p>Choose an HTML page.</p>'; return; }
     for (const url of viewURLs) URL.revokeObjectURL(url);
     viewURLs = [];
+    const compare = version === 'compare' && Boolean(proposal?.files.length);
+    const sequence = ++compareRun;
+    const mainFrame = $('.fe-frame-main iframe');
+    const beforeFrame = $('.fe-frame-prev iframe');
+    $('.fe-frame-wrap').dataset.width = previewWidth;
+    $('.fe-frame-wrap').dataset.compare = String(compare);
+    $('.fe-frame-prev').hidden = !compare;
+    $('#fe-frame-label').hidden = !compare;
+    $('.fe-compare-note').hidden = !compare;
+    $('[data-fe="retry"]').hidden = true;
+    const active = version === 'original' ? originalFiles : files;
+    const draft = new Map(active);
+    if ((version === 'proposal' || compare) && proposal) for (const edit of proposal.files) draft.set(edit.path, textFile(edit.path, edit.content));
+    if (!compare) {
+      beforeFrame.onload = null;
+      beforeFrame.removeAttribute('srcdoc');
+      renderFrame(mainFrame, draft, hash);
+      return;
+    }
+    const signatures = new Map();
+    $('#fe-compare-message').textContent = 'Comparing the rendered pages…';
+    function loaded(key, frame) {
+      if (sequence !== compareRun) return;
+      signatures.set(key, previewSignature(frame));
+      if (signatures.size < 2) return;
+      const changed = signatures.get('before') !== signatures.get('after');
+      $('#fe-compare-message').textContent = changed
+        ? 'The rendered layout, text or styling differs on this page.'
+        : 'No visible difference detected on this page. Try another page or request a stronger redesign.';
+      $('[data-fe="retry"]').hidden = changed || working;
+    }
+    renderFrame(beforeFrame, files, hash, () => loaded('before', beforeFrame));
+    renderFrame(mainFrame, draft, hash, () => loaded('after', mainFrame));
+  }
+  function renderFrame(frame, draft, hash, afterLoad) {
+    const file = draft.get(entry);
+    frame.onload = null;
+    if (typeof file?.text !== 'string') {
+      frame.onload = afterLoad || null;
+      frame.srcdoc = '<p>This page was added after the original import.</p>';
+      return;
+    }
     const doc = new DOMParser().parseFromString(file.text, 'text/html');
     const rewritten = new Map();
     function asset(raw, from) {
@@ -365,10 +465,11 @@
         const reference = localURL(raw, entry);
         if (reference && reference.path === entry && reference.hash) jump(reference.hash);
         else if (reference && draft.has(reference.path) && /\.html?$/i.test(reference.path)) {
-          entry = reference.path; $('#fe-entry').value = entry; renderPreview(reference.hash);
+          entry = reference.path; $('#fe-entry').value = entry; renderPreview(reference.hash); saveState();
         } else note('This link opens outside the isolated preview.');
       });
       preview.addEventListener('submit', (event) => { event.preventDefault(); note('Form submitted in preview. No message was sent.'); });
+      afterLoad?.();
     };
     frame.srcdoc = '<!doctype html>' + doc.documentElement.outerHTML;
   }
@@ -378,7 +479,7 @@
     for (const button of root.querySelectorAll('[data-fe-panel]')) button.setAttribute('aria-pressed', String(button.dataset.fePanel === editorPanel));
     for (const button of root.querySelectorAll('[data-fe-version]')) {
       button.setAttribute('aria-pressed', String(button.dataset.feVersion === version));
-      button.disabled = button.dataset.feVersion === 'proposal' && !proposal;
+      button.disabled = ['proposal', 'compare'].includes(button.dataset.feVersion) && !proposal?.files.length;
     }
     $('[data-fe="run"]').disabled = !entry || working;
     $('[data-fe="run"]').textContent = working ? 'Codex is redesigning…' : 'Redesign with Codex ↗';
@@ -413,6 +514,7 @@
     renderReview();
     updateControls();
     renderPreview();
+    saveState();
   }
   function renderReview() {
     if (proposal && !proposal.files.some((edit) => edit.path === reviewPath)) reviewPath = proposal.files[0]?.path ?? '';
@@ -437,7 +539,7 @@
     for (const button of root.querySelectorAll('[data-fe="apply"]')) button.hidden = !edited;
     $('[data-fe="discard"]').hidden = !proposal;
   }
-  async function runCodex() {
+  async function runCodex(stronger = false) {
     if (!entry || working) return;
     working = true;
     updateControls();
@@ -445,9 +547,14 @@
     try {
       const session = await fetch('/api/editor-session').then((res) => res.json());
       const included = [...files.values()].filter((file) => modelSource.test(file.path) && 'text' in file);
+      const directionForRun = stronger ? Math.max(direction, 92) : direction;
+      const userGoal = $('#fe-goal').value;
+      const goal = stronger
+        ? 'The earlier proposal did not visibly change ' + entry + '. Rebuild this page’s composition with a visibly different hero, section layout and hierarchy. Keep existing facts, destinations and functions. ' + userGoal.slice(0, 1500)
+        : userGoal;
       const response = await fetch('/api/redesign', {
         method: 'POST', headers: { 'Content-Type': 'application/json', 'X-WebStyler-Session': session.token },
-        body: JSON.stringify({ entry, style, intensity: direction, goal: $('#fe-goal').value,
+        body: JSON.stringify({ entry, style, intensity: directionForRun, goal,
           files: included.map(({ path, text }) => ({ path, content: text })),
           assets: [...files.keys()].filter((path) => !included.some((file) => file.path === path)) })
       });
@@ -456,8 +563,11 @@
       proposal = result;
       $('.fe-source-review').open = false;
       editorPanel = result.files.length ? 'preview' : 'review';
-      version = result.files.length ? 'proposal' : 'draft';
-      note(result.files.length ? 'Codex proposed changes to ' + result.files.length + ' files.' : 'Codex did not propose any file changes.');
+      if (result.files.length && editorPanel === 'preview') {
+        working = false;
+        version = 'compare';
+      } else version = 'draft';
+      note(result.files.length ? 'Codex proposed changes to ' + result.files.length + ' files.' : 'Codex returned no changes. Try a higher intensity or describe what should look different.', !result.files.length);
       refresh();
     } catch (error) { note(error.message, true); }
     finally { working = false; updateControls(); }
@@ -508,15 +618,16 @@
     const button = event.target.closest('button');
     if (!button) return;
     const { fe: action, feStyle, feVersion, feWidth, fePanel, feFile } = button.dataset;
-    if (feStyle) { style = feStyle; updateControls(); return; }
-    if (feVersion) { version = feVersion; updateControls(); renderPreview(); return; }
-    if (feWidth) { $('.fe-frame-wrap').dataset.width = feWidth; return; }
+    if (feStyle) { style = feStyle; updateControls(); saveState(); return; }
+    if (feVersion) { version = feVersion; updateControls(); renderPreview(); saveState(); return; }
+    if (feWidth) { previewWidth = feWidth; renderPreview(); saveState(); return; }
     if (fePanel) { editorPanel = fePanel; refresh(); return; }
     if (feFile) { selected = feFile; refresh(); return; }
     if (action === 'example' && !working && (!entry || confirm('Replace the currently open draft with the example?'))) {
       try { await loadExample(); } catch (error) { note(error.message, true); }
     }
     if (action === 'run') await runCodex();
+    if (action === 'retry') await runCodex(true);
     if (action === 'add' && !working) {
       const path = prompt('File path, for example about.html or css/theme.css');
       if (path === null) return;

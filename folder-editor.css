@@ -32,7 +32,16 @@
 .fe-browser-bar select{width:auto;max-width:min(100%,240px)}
 .fe-browser-bar .segmented button{font-size:12px}
 .fe-frame-wrap{padding:10px;display:grid;justify-items:center;background:radial-gradient(circle,#3d4233 1px,transparent 1px) #1d2118;background-size:16px 16px}
+.fe-frame-wrap[data-compare=true]{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;align-items:start}
+.fe-frame-main,.fe-frame-prev{width:100%;min-width:0}
+.fe-frame-wrap[data-width=phone] .fe-frame-main,.fe-frame-wrap[data-width=phone] .fe-frame-prev{max-width:390px}
+.fe-frame-label{display:block;color:#dbdecf;font-size:12px;font-weight:700;padding:3px 4px 8px}
+.fe-compare-note{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:6px 12px;color:#d4dac4;background:#242a1d;font-size:12px}
+.fe-compare-note .button{min-height:31px;padding:4px 8px;font-size:12px}
+.fe-storage{color:#f3be9c;font-size:12px;margin:0 0 8px}
+.fe-storage:empty{display:none}
 .fe-frame-wrap iframe{min-width:0;width:100%;height:min(68vh,680px);min-height:390px;border:1px solid #525b45;border-radius:7px;background:white}
+@media(max-width:520px){.fe-frame-wrap[data-compare=true]{grid-template-columns:1fr}}
 .fe-frame-wrap[data-width=phone] iframe{max-width:390px}
 .fe-footer{min-height:58px;display:flex;gap:8px;justify-content:flex-end;align-items:center;padding:8px 11px;border-top:1px solid var(--line);flex-wrap:wrap}
 .fe-status{margin:-12px 0 14px;color:#d9e3c4;font-size:13px}

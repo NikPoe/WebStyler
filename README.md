@@ -16,6 +16,8 @@ The local server uses the signed-in Codex CLI. Run `codex login` if needed. If N
 
 Clicking **Redesign with Codex** sends supported source files and asset names to the signed-in model. The adapter runs Codex with a structured output schema, the pinned Taste guidance, and no shell tools. The proposed website opens in Preview as soon as Codex returns. Use Review for the changed file list and expand **Show source changes** to see replacement text. Apply or discard the proposal, then export the open draft as a ZIP. Imported scripts and external requests are disabled in the preview; export preserves the original scripts. The folder on disk stays intact.
 
+**Compare** shows the last draft and the new Codex proposal side by side. Choose **Codex** to open the result at full width. The editor saves the last website and any completed proposal in the current browser.
+
 ## Redesign Studio
 
 Open `/#redesign` to edit the Forma Studio starter. Add, reorder, hide, or remove sections, edit the navigation and page copy, change section layouts, and replace section images. The Design tab controls palette overrides, typography, spacing and corners. Edits are saved in the current browser and undoable during the session. Use Original and Draft to compare the starter and your current page.
