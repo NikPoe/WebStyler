@@ -20,7 +20,7 @@ Clicking **Redesign with Codex** sends supported source files and asset names to
 
 Use **Save & preview** or **Ctrl+S** in **Code** to open the saved draft. **New file** accepts a relative path, so you can create another page or stylesheet without leaving the editor. Edits made while Codex is running are kept, and a proposal based on the old draft is discarded.
 
-**Second design pass** is enabled by default. Codex first sets the art direction and rewrites the site. Another Codex call reviews the changed source for navigation, composition, responsive layout and accessibility, then returns its refinements. If that pass fails, WebStyler labels the first proposal as such. Turn off the second pass for faster iteration.
+**Second design pass** is enabled by default. Codex first sets the art direction and rewrites the site. WebStyler shows the first draft as soon as it arrives, while another Codex call reviews the source for navigation, composition, responsive layout and accessibility. The editor polls the local job and reconnects after a reload while the same local server is running. If the second pass fails, WebStyler keeps and labels the first proposal. Turn off the second pass for faster iteration.
 
 ## Redesign Studio
 

@@ -102,7 +102,7 @@ const artDirection = [
   'Resolve both narrow and wide layouts. Set practical line lengths, responsive type bounds, image aspect ratios and tap targets. Avoid horizontal overflow, clipped headings, tiny text, and unreadable text over media. Make hover and focus states distinct, and honor prefers-reduced-motion. Remove purely decorative noise and preserve the site’s useful interactions.'
 ].join('\n');
 
-async function propose(project) {
+async function propose(project, showFirstProposal) {
   const [skill, layout, copy] = await Promise.all(['SKILL.md', 'references/layout-v4.md', 'references/copy.md'].map((path) =>
     readFile(new URL('./vendor/taste-skill/' + path, import.meta.url), 'utf8')));
   const direction = 'Direction: ' + allowedStyles.get(project.style) + ' Intensity: ' + project.intensity + '/100. ' +
@@ -118,6 +118,7 @@ async function propose(project) {
   ].join('\n\n'));
   if (!project.finish || !first.files.length) return { ...first, qualityPass: 'single' };
   if (first.files.reduce((sum, item) => sum + item.content.length, 0) > 190000) return { ...first, qualityPass: 'skipped' };
+  showFirstProposal(first);
   phase = 'review';
   try {
     const finished = await askCodex(project, [
@@ -136,6 +137,9 @@ async function propose(project) {
 
 let busy = false;
 let phase = 'idle';
+let activeRun = null;
+const recentRuns = new Map();
+const validRunId = (id) => typeof id === 'string' && /^[a-f0-9-]{36}$/i.test(id);
 const json = (response, status, value) => response.writeHead(status, {
   'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store'
 }).end(JSON.stringify(value));
@@ -146,15 +150,27 @@ export async function handleCodexEndpoint(request, response, path) {
   const supplied = Buffer.from(request.headers['x-webstyler-session'] ?? '');
   const expected = Buffer.from(sessionKey);
   const authorized = supplied.length === expected.length && timingSafeEqual(supplied, expected);
-  if (path === '/api/redesign-progress' && request.method === 'GET' && authorized) return json(response, 200, { phase });
+  if (path === '/api/redesign-progress' && request.method === 'GET' && authorized) {
+    const id = request.headers['x-webstyler-run'];
+    if (!validRunId(id)) return json(response, 200, { phase });
+    const job = recentRuns.get(id);
+    if (!job) return json(response, 404, { error: 'This redesign is no longer available. Start another run.' });
+    if (job.result) return json(response, 200, { phase: 'finished', result: job.result });
+    if (job.error) return json(response, 200, { phase: 'failed', error: job.error });
+    const intermediate = request.headers['x-webstyler-have-draft'] === '1' ? null : job.intermediate;
+    return json(response, 200, { phase: activeRun === job ? phase : 'design', intermediate });
+  }
   if (path !== '/api/redesign' || request.method !== 'POST') return json(response, 404, { error: 'Route not found.' });
   if (origin !== 'http://' + request.headers.host || !authorized ||
       !request.headers['content-type']?.startsWith('application/json')) {
     return json(response, 403, { error: 'Open the editor directly on localhost before starting Codex.' });
   }
   if (busy) return json(response, 409, { error: 'Codex is already preparing a redesign.' });
+  const runId = request.headers['x-webstyler-run'];
+  if (validRunId(runId) && recentRuns.has(runId)) return json(response, 409, { error: 'This redesign has already been submitted.' });
   busy = true;
   phase = 'design';
+  let background = false;
   try {
     const chunks = [];
     let length = 0;
@@ -166,11 +182,21 @@ export async function handleCodexEndpoint(request, response, path) {
     let input;
     try { input = parseProject(JSON.parse(Buffer.concat(chunks).toString('utf8'))); }
     catch (error) { return json(response, 400, { error: error.message }); }
-    return json(response, 200, await propose(input));
+    if (validRunId(runId)) {
+      const job = { intermediate: null, result: null, error: null };
+      activeRun = job;
+      recentRuns.set(runId, job);
+      if (recentRuns.size > 6) recentRuns.delete(recentRuns.keys().next().value);
+      background = true;
+      void propose(input, (first) => { job.intermediate = { ...first, qualityPass: 'preview' }; })
+        .then((result) => { job.result = result; }, (error) => { job.error = error.message; })
+        .finally(() => { job.intermediate = null; busy = false; phase = 'idle'; activeRun = null; });
+      return json(response, 202, { runId });
+    }
+    return json(response, 200, await propose(input, () => {}));
   } catch (error) {
     return json(response, 502, { error: error.message });
   } finally {
-    busy = false;
-    phase = 'idle';
+    if (!background) { busy = false; phase = 'idle'; activeRun = null; }
   }
 }

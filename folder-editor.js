@@ -36,8 +36,8 @@
   let timer;
   let viewURLs = [];
   let editorPanel = 'preview';
-  let sourceRevision = 0;
   let finishMode = true;
+  let pendingRun = null;
   let previewWidth = 'desktop';
   let compareRun = 0;
   let storage;
@@ -63,7 +63,7 @@
     const tx = storage.transaction('projects', 'readwrite');
     tx.onerror = () => { $('#fe-storage').textContent = 'Browser storage is full. Export a ZIP to keep the draft.'; };
     tx.objectStore('projects').put({
-      files, originalFiles, project, entry, selected, style, direction, proposal, prior, version, previewWidth, finishMode,
+      files, originalFiles, project, entry, selected, style, direction, proposal, prior, version, previewWidth, finishMode, pendingRun,
       goal: $('#fe-goal').value
     }, 'latest');
   }
@@ -77,16 +77,21 @@
       });
       if (!files.size && saved?.files instanceof Map && saved.originalFiles instanceof Map) {
         ({ files, originalFiles, project, entry, selected, style, direction, proposal, prior, version, previewWidth } = saved);
+        pendingRun = saved.pendingRun?.id ? saved.pendingRun : null;
+        const interruptedReview = proposal?.qualityPass === 'preview' && !pendingRun;
+        if (interruptedReview) proposal.qualityPass = 'skipped';
         $('#fe-goal').value = saved.goal || '';
         $('#fe-strength').value = direction;
         $('#fe-value').value = direction + '%';
         finishMode = saved.finishMode !== false;
         $('#fe-finish').checked = finishMode;
         refresh();
-        note(proposal?.files.length ? 'Saved Codex proposal restored.' : 'Saved website draft restored.');
+        note(interruptedReview ? 'The first draft was restored. The second pass is no longer connected after reload.' :
+          proposal?.files.length ? 'Saved Codex proposal restored.' : 'Saved website draft restored.');
       }
     } catch { $('#fe-storage').textContent = 'Browser storage is unavailable. Export a ZIP to keep the draft.'; }
     finally { restoring = false; saveState(); }
+    if (pendingRun && entry) void monitorRun(pendingRun);
   }
   function mount(node) {
     if (root === node && node.querySelector('.fe-studio')) return;
@@ -195,7 +200,7 @@
       if (!entry && /\.html?$/i.test(path)) { entry = path; project ||= 'Website'; }
       if (proposal) proposal = null;
       version = 'draft';
-      sourceRevision++;
+      if (pendingRun) pendingRun.invalidated = true;
       $('#fe-new-file').hidden = true;
       $('#fe-new-path').value = '';
       refresh();
@@ -211,7 +216,7 @@
     const text = $('#fe-editor').value;
     if (text !== file.text) {
       files.set(selected, textFile(selected, text));
-      sourceRevision++;
+      if (pendingRun) pendingRun.invalidated = true;
       proposal = null;
       reviewPath = '';
       renderReview();
@@ -572,6 +577,7 @@
     $('#fe-review-path').replaceChildren(...(proposal?.files ?? []).map((file) => new Option(file.path, file.path)));
     $('#fe-review-path').value = reviewPath;
     $('.fe-result').hidden = !edited;
+    $('.fe-result strong').textContent = proposal?.qualityPass === 'preview' ? 'First Codex draft · review in progress' : 'Codex redesign ready';
     $('#fe-result-files').textContent = edited ? proposal.files.length + (proposal.files.length === 1 ? ' file changed' : ' files changed') : '';
     const changed = $('.fe-changed');
     changed.hidden = !edited;
@@ -585,60 +591,113 @@
     if (!edited) details.open = false;
     $('#fe-before').textContent = files.get(reviewPath)?.text ?? '';
     $('#fe-after').textContent = edited?.content ?? '';
-    for (const button of root.querySelectorAll('[data-fe="apply"]')) button.hidden = !edited;
-    $('[data-fe="discard"]').hidden = !proposal;
+    for (const button of root.querySelectorAll('[data-fe="apply"]')) button.hidden = !edited || proposal?.qualityPass === 'preview';
+    $('[data-fe="discard"]').hidden = !proposal || proposal.qualityPass === 'preview';
   }
   async function runCodex(stronger = false) {
     if (!entry || working) return;
     working = true;
-    const revision = sourceRevision;
     const runEntry = entry;
     const withReview = finishMode;
-    let progress;
+    const runId = crypto.randomUUID();
     updateControls();
-    note(withReview ? 'Pass 1 of 2 · Codex is creating the design.' : 'Codex is creating the design.');
+    note('Submitting the website to Codex…');
     try {
-      const session = await fetch('/api/editor-session').then((res) => res.json());
+      const session = await fetch('/api/editor-session', { signal: AbortSignal.timeout(10000) }).then((res) => res.json());
       const included = [...files.values()].filter((file) => modelSource.test(file.path) && 'text' in file);
       const directionForRun = stronger ? Math.max(direction, 92) : direction;
       const userGoal = $('#fe-goal').value;
       const goal = stronger
         ? 'The earlier proposal did not visibly change ' + entry + '. Rebuild this page’s composition with a visibly different hero, section layout and hierarchy. Keep existing facts, destinations and functions. ' + userGoal.slice(0, 1500)
         : userGoal;
-      if (withReview) {
-        progress = setInterval(async () => {
-          try {
-            const response = await fetch('/api/redesign-progress', { headers: { 'X-WebStyler-Session': session.token } });
-            if (!response.ok) return;
-            const status = await response.json();
-            if (working && status.phase === 'review') note('Pass 2 of 2 · Codex is reviewing and refining the draft.');
-          } catch { /* The design request can finish even if progress cannot be polled. */ }
-        }, 4000);
-      }
+      const progressHeaders = { 'X-WebStyler-Session': session.token, 'X-WebStyler-Run': runId };
+      const run = { id: runId, withReview, started: Date.now(), invalidated: false };
+      pendingRun = run;
+      saveState();
       const response = await fetch('/api/redesign', {
-        method: 'POST', headers: { 'Content-Type': 'application/json', 'X-WebStyler-Session': session.token },
+        method: 'POST', headers: { 'Content-Type': 'application/json', ...progressHeaders },
+        signal: AbortSignal.timeout(12000),
         body: JSON.stringify({ entry: runEntry, style, intensity: directionForRun, goal, finish: withReview,
           files: included.map(({ path, text }) => ({ path, content: text })),
           assets: [...files.keys()].filter((path) => !included.some((file) => file.path === path)) })
       });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error || 'Codex did not return a proposal.');
-      if (revision !== sourceRevision) {
-        note('Code was edited while Codex was running. Your edits are saved. Run Codex again on the updated draft.');
+      const acknowledgement = await response.json();
+      if (!response.ok || acknowledgement.runId !== runId) throw new Error(acknowledgement.error || 'WebStyler did not accept the redesign.');
+      await monitorRun(run, session.token);
+    } catch (error) {
+      if (pendingRun && error.name === 'TimeoutError') {
+        await monitorRun(pendingRun);
         return;
       }
-      proposal = result;
-      $('.fe-source-review').open = false;
-      editorPanel = result.files.length ? 'preview' : 'review';
-      if (result.files.length && editorPanel === 'preview') {
-        working = false;
-        version = 'compare';
-      } else version = 'draft';
-      const outcome = result.qualityPass === 'reviewed' ? ' The second design pass is complete.' : result.qualityPass === 'skipped' ? ' The second pass did not finish, so this is the first proposal.' : '';
-      note(result.files.length ? 'Codex proposed changes to ' + result.files.length + ' files.' + outcome : 'Codex returned no changes. Try a higher intensity or describe what should look different.', !result.files.length);
-      refresh();
-    } catch (error) { note(error.message, true); }
-    finally { clearInterval(progress); working = false; updateControls(); }
+      pendingRun = null;
+      working = false;
+      updateControls();
+      saveState();
+      note(error.message, true);
+    }
+  }
+  async function monitorRun(run, sessionToken) {
+    working = true;
+    updateControls();
+    let previewOpened = proposal?.qualityPass === 'preview';
+    try {
+      const token = sessionToken ?? (await fetch('/api/editor-session', { signal: AbortSignal.timeout(10000) }).then((res) => res.json())).token;
+      let outages = 0;
+      while (Date.now() - run.started < 525000) {
+        let response;
+        try {
+          response = await fetch('/api/redesign-progress', {
+            headers: { 'X-WebStyler-Session': token, 'X-WebStyler-Run': run.id, 'X-WebStyler-Have-Draft': previewOpened ? '1' : '0' },
+            signal: AbortSignal.timeout(8500)
+          });
+        } catch {
+          outages++;
+          if (outages >= 3) throw new Error('Lost contact with the local WebStyler server. Reload to reconnect to this redesign.');
+          await new Promise((resolve) => setTimeout(resolve, 3000));
+          continue;
+        }
+        outages = 0;
+        const status = await response.json();
+        if (!response.ok || status.phase === 'failed') {
+          pendingRun = null;
+          throw new Error(status.error || 'Codex could not complete this redesign.');
+        }
+        if (status.phase === 'finished') {
+          pendingRun = null;
+          if (run.invalidated) {
+            note('Your code edits were saved while Codex was running. Start a new redesign to use those edits.');
+            return;
+          }
+          proposal = status.result;
+          $('.fe-source-review').open = false;
+          if (editorPanel !== 'code') editorPanel = proposal.files.length ? 'preview' : 'review';
+          version = proposal.files.length ? 'compare' : 'draft';
+          const extra = proposal.qualityPass === 'reviewed' ? ' The second design pass is complete.' :
+            proposal.qualityPass === 'skipped' ? ' The first draft is ready; the second pass did not finish.' : '';
+          note(proposal.files.length ? 'Codex proposed changes to ' + proposal.files.length + ' files.' + extra :
+            'Codex returned no changes. Try a higher intensity or describe what should look different.', !proposal.files.length);
+          refresh();
+          return;
+        }
+        if (!run.invalidated && !previewOpened && status.intermediate?.files.length) {
+          previewOpened = true;
+          proposal = status.intermediate;
+          version = 'compare';
+          if (editorPanel !== 'code') editorPanel = 'preview';
+          refresh();
+        }
+        const seconds = Math.floor((Date.now() - run.started) / 1000);
+        const message = status.phase === 'review' ? 'Pass 2 of 2 · First draft ready. Codex is refining it.' :
+          run.withReview ? 'Pass 1 of 2 · Codex is creating the design.' : 'Codex is creating the design.';
+        note(message + ' ' + seconds + ' s elapsed.');
+        await new Promise((resolve) => setTimeout(resolve, 3000));
+      }
+      pendingRun = null;
+      throw new Error('The redesign did not finish in time. Try again with the second pass turned off.');
+    } catch (error) {
+      if (!pendingRun && proposal?.qualityPass === 'preview') { proposal.qualityPass = 'skipped'; renderReview(); }
+      note(error.message, true);
+    } finally { working = false; updateControls(); saveState(); }
   }
 
   // Store entries without compression so the browser can export the complete folder without dependencies.
@@ -706,7 +765,7 @@
     if (action === 'save-code') updateCode(false, true);
     if (action === 'preview-code') updateCode(true);
     if (action === 'discard') { proposal = null; version = 'draft'; refresh(); note('Proposal discarded.'); }
-    if (action === 'apply' && proposal) {
+    if (action === 'apply' && proposal && proposal.qualityPass !== 'preview') {
       prior = new Map([...files].map(([key, value]) => [key, { ...value }]));
       for (const file of proposal.files) files.set(file.path, textFile(file.path, file.content));
       proposal = null; version = 'draft'; editorPanel = 'preview'; refresh(); note('Codex proposal applied to the open draft.');
