@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#131412">
+  <meta name="description" content="SITEFORGE AI workspace for website reviews and live design comparisons.">
+  <title>Style Lab · Siteforge AI</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#workspace">Skip to workspace</a>
+  <div class="shell">
+    <aside class="sidebar">
+      <a class="brand" href="#style-lab"><span class="brand-mark" data-icon="forge"></span>siteforge<span class="brand-ai">AI</span></a>
+      <nav aria-label="Workspace">
+        <p>WORKSPACE</p>
+        <a href="#overview" data-route="overview"><span data-icon="grid"></span>Overview</a>
+        <a href="#scanner" data-route="scanner"><span data-icon="scan"></span>Website Scanner</a>
+        <a href="#style-lab" data-route="style-lab" aria-current="page"><span data-icon="layers"></span>Style Lab</a>
+        <a href="#findings" data-route="findings"><span data-icon="shield"></span>Security &amp; Bugs</a>
+        <a href="#repair" data-route="repair"><span data-icon="code"></span>AI Repair</a>
+        <p>MANAGE</p>
+        <a href="#projects" data-route="projects"><span data-icon="folder"></span>Projects</a>
+        <a href="#reports" data-route="reports"><span data-icon="file"></span>Reports</a>
+      </nav>
+      <div class="project-foot"><span class="avatar">F</span><span><b>Forma Studio</b><small>Demo workspace</small></span></div>
+    </aside>
+    <div class="content">
+      <header class="topbar"><div class="crumb"><span>Workspace</span><span aria-hidden="true">/</span><b id="crumb">Style Lab</b></div><span class="status"><i></i>Demo mode</span></header>
+      <main id="workspace" tabindex="-1">
+        <div id="style-page">
+          <div class="intro">
+            <div><div class="eyebrow"><span data-icon="layers"></span> DESIGN WORKSPACE</div><h1>Style Lab<span>.</span></h1><p>Explore a new look for your site and see every change in context.</p></div>
+            <button type="button" class="button primary" id="save"><span data-icon="download"></span> Export design tokens</button>
+          </div>
+          <div class="workbench">
+            <section class="panel stage" aria-labelledby="preview-title">
+              <header class="panel-head"><div><h2 id="preview-title">Live preview</h2><p>Forma Studio <span>·</span> Homepage</p></div>
+                <div class="segmented" role="group" aria-label="Preview device">
+                  <button type="button" data-device="desktop" aria-pressed="true" aria-label="Desktop" title="Desktop"><span data-icon="desktop"></span></button>
+                  <button type="button" data-device="tablet" aria-pressed="false" aria-label="Tablet" title="Tablet"><span data-icon="tablet"></span></button>
+                  <button type="button" data-device="mobile" aria-pressed="false" aria-label="Mobile" title="Mobile"><span data-icon="mobile"></span></button>
+                </div>
+              </header>
+              <div class="canvas" id="canvas">
+                <div class="canvas-toolbar"><div class="segmented modes" role="group" aria-label="Comparison">
+                  <button type="button" data-mode="compare" aria-pressed="true"><span data-icon="split"></span> Compare</button>
+                  <button type="button" data-mode="before" aria-pressed="false">Before</button>
+                  <button type="button" data-mode="after" aria-pressed="false">After</button>
+                </div></div>
+                <div class="screens" id="screens" data-mode="compare" data-device="desktop"></div>
+              </div>
+              <footer class="panel-foot"><span><i></i>Preview updates as you edit</span><span id="viewport-label">Desktop viewport</span></footer>
+            </section>
+            <aside class="panel controls" aria-labelledby="controls-title">
+              <header class="panel-head"><div><h2 id="controls-title">Design controls</h2><p>Adjust the redesign</p></div><button type="button" id="reset" class="icon-button" aria-label="Reset design controls" title="Reset design controls"><span data-icon="reset"></span></button></header>
+              <div class="controls-body">
+                <section><h3>Style presets</h3><div class="presets" id="presets"></div></section>
+                <section><h3>Style mix</h3><label class="range-label" for="mix"><span>Primary weight</span><output id="mix-value" for="mix">60%</output></label><div class="mix-picker"><select id="blend" aria-label="Secondary style"></select></div><input id="mix" type="range" min="0" max="100" value="60"><div class="range-ends"><span id="base-label">Editorial</span><span id="blend-label">Minimal</span></div></section>
+                <section><h3>Design tokens</h3><label class="range-label" for="spacing"><span>Spacing</span><output id="spacing-value" for="spacing">100%</output></label><input id="spacing" type="range" min="65" max="135" value="100"><label class="color-label" for="ink">Accent color <span><input id="ink" type="color" value="#7d5139"><code id="ink-value">#7D5139</code></span></label></section>
+              </div>
+            </aside>
+          </div>
+        </div>
+        <div id="other-page" hidden></div>
+      </main>
+    </div>
+  </div>
+  <div id="notice" role="status" class="notice" hidden></div>
+</body>
+</html>
