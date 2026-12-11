@@ -1,0 +1,14 @@
+{
+  "name": "siteforge-backend",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Backend and MCP server for the Siteforge style lab.",
+  "type": "module",
+  "scripts": {
+    "start": "node server/index.js",
+    "mcp": "node server/mcp.js"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
