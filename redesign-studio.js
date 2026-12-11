@@ -22,7 +22,7 @@
     hero: { label: 'Home', eyebrow: 'Architecture & interiors', title: 'Spaces to live in.', body: 'We design homes shaped by place, light and the way people live.', layout: 'split', action: 'Explore our work', target: '#work', image: '', alt: 'Low concrete residence among olive trees' },
     work: { label: 'Work', eyebrow: 'Selected work', title: 'Shaped by the site.', body: 'Two ways to build around what is already there.', layout: 'gallery', items: [{ title: 'Olive House', detail: 'Residential · Concrete and timber' }, { title: 'Courtyard Study', detail: 'Concept · Shade and outdoor living' }], image: '', alt: 'Warm concrete facade and shaded entrance' },
     story: { label: 'Studio', eyebrow: 'Our approach', title: 'Start with what’s there.', body: 'We study the site before we draw. Light, landscape and existing materials give each project its own starting point.', layout: 'split', image: '', alt: '' },
-    contact: { label: 'Contact', eyebrow: 'Get in touch', title: 'Tell us about your site.', body: 'Share where you are, what you’re planning and when you hope to start.', layout: 'split', action: 'Contact the studio', target: 'mailto:studio@example.com', image: '', alt: '' }
+    contact: { label: 'Contact', eyebrow: 'Get in touch', title: 'Tell us about your site.', body: 'Share where you are, what you’re planning and when you hope to start.', layout: 'split', action: 'What to include', target: '#contact-details', image: '', alt: '' }
   };
   const defaultProject = {
     brand: 'Forma Studio', palette: 'flax', heading: 'editorial', bodyFont: 'humanist', scale: 100, spacing: 100, corners: 0, colors: {},
@@ -120,8 +120,10 @@
       const heading = s.id === heroId ? 'h1' : 'h2';
       const intro = '<div><p class="tag">' + escape(s.eyebrow) + '</p><' + heading + '>' + escape(s.title) + '</' + heading + '>';
       const body = '<p class="lede">' + escape(s.body) + '</p>';
-      const href = safeLink(s.target);
+      const sampleContact = s.kind === 'contact' && ['#contact-details', 'mailto:studio@example.com'].includes(s.target);
+      const href = sampleContact ? '#' + s.id + '-details' : safeLink(s.target);
       const action = href && s.action ? '<a class="cta" href="' + escape(href) + '">' + escape(s.action) + '</a>' : '';
+      const contactDetails = sampleContact ? '<details id="' + s.id + '-details"><summary>Project details</summary><p>Include your location, what you are planning, and your desired timeline.</p></details>' : '';
       const photo = '<img src="' + escape(getImage(s.image, asset)) + '" alt="' + escape(s.alt) + '">';
       if (s.kind === 'hero' && s.layout === 'cover') return '<section id="' + s.id + '" class="slice hero cover">' + photo + '<div class="wrap">' + intro + body + action + '</div></div></section>';
       if (s.kind === 'hero') return '<section id="' + s.id + '" class="slice hero ' + s.layout + '"><div class="wrap ' + s.layout + '">' + intro + body + action + '</div>' + photo + '</div></section>';
@@ -131,7 +133,7 @@
         return '<section id="' + s.id + '" class="slice work"><div class="wrap">' + intro + body + '</div><div class="projects ' + s.layout + '">' + cards + '</div></div></section>';
       }
       return '<section id="' + s.id + '" class="slice ' + s.kind + '"><div class="wrap ' + s.layout + '">' + intro +
-        '</div><div>' + body + action + '</div></div></section>';
+        '</div><div>' + body + action + contactDetails + '</div></div></section>';
     }).join('');
     const navigation = visible.filter((s) => s.nav && s.label).map((s) => '<a href="#' + s.id + '">' + escape(s.label) + '</a>').join('');
     const fontQuery = [...new Set([project.heading, project.bodyFont])].flatMap((key) => ({
@@ -253,7 +255,13 @@ Use ${profile.skill} from ${profile.source} at revision ${profile.revision}. Rea
         else frame.contentWindow?.scrollTo({ top: scroll, behavior: 'instant' });
         frame.contentDocument?.addEventListener('click', (event) => {
           const link = event.target.closest('a');
-          if (link && !link.getAttribute('href')?.startsWith('#')) event.preventDefault();
+          if (!link) return;
+          event.preventDefault();
+          const href = link.getAttribute('href');
+          if (!href?.startsWith('#')) return;
+          const target = frame.contentDocument.getElementById(href.slice(1));
+          if (target?.tagName === 'DETAILS') target.open = true;
+          target?.scrollIntoView();
         });
       };
       frame.srcdoc = renderPage(data, new URL('residence.webp', location.href).href);

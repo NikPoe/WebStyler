@@ -229,6 +229,7 @@ const routes = {
   repair: ['AI Repair', 'Review an example change before approving it.'],
   reports: ['Reports', 'Export the sample findings and review state.'],
   redesign: ['Redesign Studio', ''],
+  editor: ['Website Editor', ''],
   'style-lab': ['Style Lab', '']
 };
 const page = byId('other-page');
@@ -250,7 +251,7 @@ function renderFindings() {
 
 function showRoute() {
   const requested = location.hash.slice(1);
-  const name = Object.hasOwn(routes, requested) ? requested : 'redesign';
+  const name = Object.hasOwn(routes, requested) ? requested : 'editor';
   const [title, description] = routes[name];
   document.title = title + ' · Siteforge AI';
   byId('crumb').textContent = title;
@@ -261,13 +262,16 @@ function showRoute() {
   byId('style-page').hidden = name !== 'style-lab';
   const redesign = byId('redesign-page');
   redesign.hidden = name !== 'redesign';
-  page.hidden = name === 'style-lab' || name === 'redesign';
+  const folderEditor = byId('folder-editor-page');
+  folderEditor.hidden = name !== 'editor';
+  page.hidden = name === 'style-lab' || name === 'redesign' || name === 'editor';
+  if (name === 'editor') WebStylerFolderEditor.mount(folderEditor);
   if (name === 'redesign') WebStylerStudio.mount(redesign);
   if (page.hidden) return;
 
   const views = {
-    overview: '<div class="rs-overview-copy"><h2>Build the whole page.</h2><p>Edit the Forma Studio starter, compare the draft across viewports, and define the full redesign for your project.</p><div class="row"><a class="button primary" href="#redesign">Open Redesign Studio</a><a class="button" href="#style-lab">Open Style Lab</a></div></div><img src="residence.webp" alt="Concrete residence designed around existing olive trees">',
-    scanner: '<h2>Website address</h2><p>Save a project locally. Live website scans require the scan service.</p><form id="site-form"><label for="target">URL</label><input id="target" type="url" required placeholder="https://"><label><input type="checkbox" required> I am authorized to review this website.</label><div class="row"><button class="button primary">Save project</button><a class="button" href="#findings">Open sample results</a></div></form>',
+    overview: '<div class="rs-overview-copy"><h2>Redesign your website.</h2><p>Open your website folder, choose a design direction, and review the files Codex proposes to change.</p><div class="row"><a class="button primary" href="#editor">Open Website Editor</a><a class="button" href="#redesign">Edit the starter</a></div></div><img src="residence.webp" alt="Concrete residence designed around existing olive trees">',
+    scanner: '<h2>Open a local website</h2><p>The Website Editor accepts a folder containing HTML, CSS and assets.</p><div class="row"><a class="button primary" href="#editor">Open Website Editor</a></div><h2 class="scanner-address">Website address</h2><p>Save a project locally. Live website scans require the scan service.</p><form id="site-form"><label for="target">URL</label><input id="target" type="url" required placeholder="https://"><label><input type="checkbox" required> I am authorized to review this website.</label><div class="row"><button class="button">Save project</button><a class="button" href="#findings">Open sample results</a></div></form>',
     projects: '<h2>Projects in this browser</h2><p>Forma Studio · Demo project</p><ul id="project-urls"></ul><a class="button primary" href="#scanner">Add a project</a>',
     findings: '<h2>Sample findings</h2><p>These examples illustrate the result format for a future scan.</p><label for="category">Category</label><select id="category"><option value="all">All categories</option><option>Accessibility</option><option>Bug</option><option>Security</option></select><div id="results"></div>',
     repair: '<h2>Update the contact link</h2><p>Example change · footer.html</p><pre>' + patch + '</pre><p id="patch-state" role="status">' + (approved ? 'Approved in this demo session.' : 'Awaiting review · Tests unavailable in demo mode.') + '</p><button id="review-patch" class="button primary">' + (approved ? 'Undo demo approval' : 'Approve demo change') + '</button>',

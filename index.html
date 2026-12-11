@@ -8,8 +8,10 @@
   <title>Redesign Studio · Siteforge AI</title>
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="redesign-studio.css">
+  <link rel="stylesheet" href="folder-editor.css">
   <script src="taste-profile.js" defer></script>
   <script src="redesign-studio.js" defer></script>
+  <script src="folder-editor.js" defer></script>
   <script src="app.js" defer></script>
 </head>
 <body>
@@ -20,6 +22,7 @@
       <nav aria-label="Workspace">
         <p>WORKSPACE</p>
         <a href="#overview" data-route="overview"><span data-icon="grid"></span>Overview</a>
+        <a href="#editor" data-route="editor"><span data-icon="folder"></span>Website Editor</a>
         <a href="#redesign" data-route="redesign"><span data-icon="split"></span>Redesign Studio</a>
         <a href="#scanner" data-route="scanner"><span data-icon="scan"></span>Website Scanner</a>
         <a href="#style-lab" data-route="style-lab" aria-current="page"><span data-icon="layers"></span>Style Lab</a>
@@ -35,6 +38,7 @@
       <header class="topbar"><div class="crumb"><span>Workspace</span><span aria-hidden="true">/</span><b id="crumb">Style Lab</b></div><span class="status"><i></i>Demo mode</span></header>
       <main id="workspace" tabindex="-1">
         <div id="redesign-page" hidden></div>
+        <div id="folder-editor-page" hidden></div>
         <div id="style-page" hidden>
           <div class="intro">
             <div><div class="eyebrow"><span data-icon="layers"></span> DESIGN WORKSPACE</div><h1>Style Lab<span>.</span></h1><p>Explore a new look for your site and see every change in context.</p></div>

@@ -1,0 +1,408 @@
+(() => {
+  const styles = [
+    ['editorial', 'Editorial', 'Expressive type and bold layouts', '#e7cc9d'],
+    ['minimal', 'Minimal', 'Clean hierarchy and quiet detail', '#d2dad0'],
+    ['cinematic', 'Cinematic', 'Deep tones and dramatic imagery', '#677d91'],
+    ['organic', 'Organic', 'Warm surfaces and softer shapes', '#a8ab78'],
+    ['brutalist', 'Neo-brutalist', 'Hard edges and punchy contrast', '#e9e872'],
+    ['luxury', 'Luxury', 'Refined type and generous space', '#baa398']
+  ];
+  const modelSource = /\.(?:html?|css|js|mjs|jsx|tsx|ts|svg)$/i;
+  const editable = /\.(?:html?|css|js|mjs|jsx|tsx|ts|svg|txt|md|json|xml)$/i;
+  const publicFile = /\.(?:html?|css|js|mjs|jsx|tsx|ts|svg|txt|md|json|xml|png|jpe?g|gif|webp|avif|ico|woff2?|ttf|otf|mp4|webm|mp3|wav)$/i;
+  const binaryTypes = {
+    png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp',
+    avif: 'image/avif', ico: 'image/x-icon', woff: 'font/woff', woff2: 'font/woff2', ttf: 'font/ttf',
+    otf: 'font/otf', mp4: 'video/mp4', webm: 'video/webm', mp3: 'audio/mpeg', wav: 'audio/wav'
+  };
+  const protectedPart = (part) => part.startsWith('.') || ['node_modules', 'vendor', 'dist', '__macosx'].includes(part.toLowerCase()) ||
+    /^(?:credentials|secrets?)(?:\.|$)|^package-lock\.json$/i.test(part);
+  const cleanPath = (path) => typeof path === 'string' && path.length < 230 && !/[\\:?#\u0000-\u001f]/.test(path) &&
+    path.split('/').every((part) => part && !protectedPart(part));
+
+  let root;
+  let files = new Map();
+  let originalFiles = new Map();
+  let project = '';
+  let entry = '';
+  let selected = '';
+  let style = 'editorial';
+  let direction = 80;
+  let proposal = null;
+  let prior = null;
+  let working = false;
+  let version = 'draft';
+  let reviewPath = '';
+  let timer;
+  let viewURLs = [];
+  let editorPanel = 'preview';
+  const $ = (selector) => root.querySelector(selector);
+  function note(message, error = false) {
+    const node = $('#fe-status');
+    node.textContent = message;
+    node.dataset.error = String(error);
+  }
+  function textFile(path, value) { return { path, text: value }; }
+  function mount(node) {
+    if (root === node && node.querySelector('.fe-studio')) return;
+    root = node;
+    root.innerHTML = `
+      <div class="fe-studio">
+        <div class="intro fe-intro">
+          <div><div class="eyebrow">CODEX WEBSITE EDITOR</div><h1>Website redesign<span>.</span></h1><p>Open your website folder. Choose a direction and let Codex rebuild the design.</p></div>
+          <div class="fe-buttons"><input type="file" id="fe-upload" webkitdirectory multiple hidden><button type="button" class="button" data-fe="example">Load working example</button><button type="button" class="button primary" data-fe="upload">Open website folder ↗</button></div>
+        </div>
+        <div class="fe-grid">
+          <section class="panel fe-work" aria-label="Website editor">
+            <header class="fe-toolbar"><div><h2 id="fe-name">Website canvas</h2><p id="fe-count">No folder opened</p></div>
+              <div class="segmented" role="group" aria-label="Editor tab"><button type="button" data-fe-panel="preview">Preview</button><button type="button" data-fe-panel="code">Code</button><button type="button" data-fe-panel="review">Review</button></div></header>
+            <div class="fe-body">
+              <div class="fe-preview"><div class="fe-clear"><div class="fe-grid-mark" aria-hidden="true">▧</div><h3>Open a website to begin</h3><p>Select the folder containing its HTML, CSS, scripts and assets, or start with the example.</p><button class="button primary" type="button" data-fe="upload">Open folder</button></div>
+                <div class="fe-browser" hidden><div class="fe-browser-bar"><select id="fe-entry" aria-label="Page to preview"></select><div class="segmented" role="group" aria-label="Version"><button type="button" data-fe-version="original">Original</button><button type="button" data-fe-version="draft">Draft</button><button type="button" data-fe-version="proposal">Codex</button></div><div class="segmented" role="group" aria-label="Preview width"><button type="button" data-fe-width="desktop" aria-label="Desktop">▱</button><button type="button" data-fe-width="phone" aria-label="Phone">▯</button></div></div><div class="fe-frame-wrap"><iframe title="Website preview" sandbox="allow-same-origin" referrerpolicy="no-referrer"></iframe></div></div></div>
+              <div class="fe-code" hidden><aside><div class="fe-files" aria-label="Source files"></div><button type="button" class="button" data-fe="add">Add file</button></aside><div class="fe-edit"><label id="fe-editor-label" for="fe-editor">Select a source file</label><textarea id="fe-editor" spellcheck="false" wrap="off" disabled></textarea></div></div>
+              <div class="fe-review" hidden><h3>Codex proposal</h3><p id="fe-summary">Run Codex to review its changes here.</p><select id="fe-review-path" aria-label="Changed file" hidden></select><div class="fe-diff" hidden><div><h4>Before</h4><pre id="fe-before"></pre></div><div><h4>Proposed</h4><pre id="fe-after"></pre></div></div><div class="fe-buttons"><button type="button" class="button primary" data-fe="apply" hidden>Apply proposal</button><button type="button" class="button" data-fe="discard" hidden>Discard</button></div></div>
+            </div>
+            <footer class="fe-footer"><button type="button" class="button" data-fe="restore" disabled>Undo Codex changes</button><button type="button" class="button" data-fe="export" disabled>Export website ZIP ↓</button></footer>
+          </section>
+          <aside class="panel fe-inspector" aria-label="Codex design direction">
+            <header class="fe-toolbar"><div><h2>Design direction</h2><p>Pin the style before Codex runs.</p></div><span class="fe-agent">Codex</span></header>
+            <div class="fe-options"><div class="fe-styles"></div><label class="fe-range" for="fe-strength"><span>Redesign intensity <output id="fe-value">80%</output></span><input id="fe-strength" type="range" min="0" max="100" value="80"><span class="fe-scale"><small>Refine</small><small>Rebuild</small></span></label>
+              <label for="fe-goal">What should Codex keep or change?</label><textarea id="fe-goal" maxlength="1800" rows="4" placeholder="Keep the booking form and make the services easier to find."></textarea>
+              <button type="button" class="button primary fe-run" data-fe="run" disabled>Redesign with Codex ↗</button>
+              <p class="fe-muted">Running Codex sends the included web source to your signed-in Codex account. Uploaded scripts stay inactive in the preview.</p>
+            </div>
+          </aside>
+        </div>
+        <div class="fe-status" id="fe-status" role="status" aria-live="polite">Ready to open a website folder.</div>
+      </div>`;
+    $('.fe-styles').replaceChildren(...styles.map(([key, title, caption, color]) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.dataset.feStyle = key;
+      button.innerHTML = '<i aria-hidden="true"></i><span><b></b><small></small></span>';
+      button.querySelector('i').style.background = color;
+      button.querySelector('b').textContent = title;
+      button.querySelector('small').textContent = caption;
+      return button;
+    }));
+    root.onclick = onClick;
+    $('#fe-upload').onchange = async (event) => {
+      const upload = [...event.target.files];
+      event.target.value = '';
+      try { await importFolder(upload); } catch (error) { note(error.message, true); }
+    };
+    $('#fe-strength').oninput = (event) => {
+      direction = Number(event.target.value);
+      $('#fe-value').value = direction + '%';
+    };
+    $('#fe-entry').onchange = (event) => { entry = event.target.value; renderPreview(); };
+    $('#fe-review-path').onchange = (event) => { reviewPath = event.target.value; renderReview(); };
+    $('#fe-editor').oninput = (event) => {
+      const file = files.get(selected);
+      if (!file) return;
+      file.text = event.target.value;
+      if (proposal) { proposal = null; version = 'draft'; renderReview(); updateControls(); note('The draft changed. Run Codex again for a new proposal.'); }
+      clearTimeout(timer);
+      timer = setTimeout(renderPreview, 300);
+    };
+    refresh();
+  }
+
+  async function importFolder(upload) {
+    if (!upload.length || working) return;
+    const batch = new Map();
+    const directory = upload[0].webkitRelativePath.split('/')[0] || 'Website';
+    let bytes = 0;
+    for (const file of upload) {
+      const path = file.webkitRelativePath.split('/').slice(1).join('/') || file.name;
+      if (!cleanPath(path) || !publicFile.test(path)) continue;
+      bytes += file.size;
+      if (batch.size >= 450 || bytes > 40000000) throw new Error('Choose a smaller folder (up to 450 public files and 40 MB).');
+      const type = binaryTypes[path.split('.').at(-1).toLowerCase()];
+      batch.set(path, editable.test(path) ? textFile(path, await file.text()) :
+        { path, blob: new Blob([file], { type: type || 'application/octet-stream' }) });
+    }
+    installFolder(batch, directory);
+  }
+  function installFolder(batch, name) {
+    const html = [...batch.keys()].filter((path) => /\.html?$/i.test(path)).sort((a, b) => a.length - b.length);
+    if (!html.length) throw new Error('This folder needs an HTML page. For an app built with a framework, open its static export.');
+    files = batch;
+    originalFiles = new Map([...batch].map(([key, value]) => [key, { ...value }]));
+    project = name;
+    [entry] = html;
+    entry = html.find((path) => /^index\.html?$/i.test(path)) ?? entry;
+    selected = entry;
+    proposal = null; prior = null; version = 'draft'; editorPanel = 'preview';
+    refresh();
+    note('Folder opened. Choose a style and click Redesign with Codex.');
+  }
+  async function loadExample() {
+    const photo = await fetch('residence.webp').then((r) => { if (!r.ok) throw new Error('Example image did not load.'); return r.blob(); });
+    installFolder(new Map([
+      ['index.html', textFile('index.html', '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Forma Studio</title><link rel="stylesheet" href="style.css"></head><body><header><a href="index.html">Forma Studio</a><nav aria-label="Main"><a href="#work">Work</a><a href="contact.html">Contact</a></nav></header><main><section class="hero"><div><p>ARCHITECTURE &amp; INTERIORS</p><h1>Spaces to live in.</h1><p>Homes shaped by place, light and the way people live.</p><a class="action" href="#work">Explore our work</a></div><img src="residence.webp" alt="Concrete residence among olive trees"></section><section id="work"><h2>Selected work</h2><p>Olive House uses its existing trees to shape the courtyard.</p><a class="action" href="contact.html">Discuss a project</a></section></main><footer><a href="contact.html">Contact Forma Studio</a></footer></body></html>')],
+      ['contact.html', textFile('contact.html', '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Contact · Forma Studio</title><link rel="stylesheet" href="style.css"></head><body><header><a href="index.html">Forma Studio</a><nav><a href="index.html#work">Work</a></nav></header><main><section><h1>Tell us about your site.</h1><p>Start with your location and the kind of space you need.</p><details><summary>What should I include?</summary><p>Share your location, project goals and desired timeline.</p></details><p><a class="action" href="index.html">Back to homepage</a></p></section></main></body></html>')],
+      ['style.css', textFile('style.css', '*{box-sizing:border-box}body{margin:0;background:#f1ebdf;color:#252720;font:16px/1.6 system-ui,sans-serif}header,section,footer{padding:clamp(24px,6vw,74px)}header{display:flex;justify-content:space-between;align-items:center;padding-block:18px;border-bottom:1px solid #bdb8ac;font-weight:700}nav{display:flex;gap:14px}a{color:inherit}h1,h2{font-family:Georgia,serif;line-height:1.04;font-weight:500;letter-spacing:-.05em;margin:.25em 0}h1{font-size:clamp(46px,8vw,91px)}h2{font-size:clamp(36px,6vw,65px)}.hero{display:grid;grid-template-columns:1fr 1fr;gap:5vw;align-items:center}.hero img{width:100%;aspect-ratio:1.25;object-fit:cover}.action{display:inline-block;background:#282c22;color:white;padding:10px 15px;text-decoration:none}.action:hover{text-decoration:underline}#work,footer{border-top:1px solid #bdb8ac}@media(max-width:580px){.hero{grid-template-columns:1fr}}')],
+      ['residence.webp', { path: 'residence.webp', blob: photo }]
+    ]), 'Forma Studio example');
+  }
+
+  const previewBase = 'https://webstyler-preview.invalid/';
+  function localURL(raw, basePath) {
+    try {
+      const url = new URL(raw, previewBase + basePath);
+      if (url.origin !== new URL(previewBase).origin) return null;
+      return { path: decodeURIComponent(url.pathname.slice(1)), hash: url.hash };
+    } catch { return null; }
+  }
+  const objectURL = (blob) => {
+    const url = URL.createObjectURL(blob);
+    viewURLs.push(url);
+    return url;
+  };
+  function renderPreview(hash = '') {
+    if (!entry || editorPanel !== 'preview') return;
+    const frame = $('.fe-browser iframe');
+    const active = version === 'original' ? originalFiles : files;
+    const draft = new Map(active);
+    if (version === 'proposal' && proposal) for (const edit of proposal.files) draft.set(edit.path, textFile(edit.path, edit.content));
+    const file = draft.get(entry);
+    if (!file?.text) { frame.srcdoc = '<p>Choose an HTML page.</p>'; return; }
+    for (const url of viewURLs) URL.revokeObjectURL(url);
+    viewURLs = [];
+    const doc = new DOMParser().parseFromString(file.text, 'text/html');
+    const rewritten = new Map();
+    function asset(raw, from) {
+      if (viewURLs.includes(raw)) return raw;
+      if (/^data:(?:image\/(?:png|jpe?g|gif|webp|avif)|font\/woff2?);base64,[a-z0-9+/=]+$/i.test(raw)) return raw;
+      const reference = localURL(raw, from);
+      if (!reference) return '';
+      const match = draft.get(reference.path);
+      if (!match) return '';
+      if (!rewritten.has(reference.path)) {
+        const blob = match.blob ?? (/\.svg$/i.test(match.path) ? new Blob([match.text], { type: 'image/svg+xml' }) : null);
+        if (!blob) return '';
+        rewritten.set(reference.path, objectURL(blob));
+      }
+      return rewritten.get(reference.path);
+    }
+    function css(source, path, seen = new Set([path])) {
+      return source.replace(/@import\s+(?:url\(\s*)?["']?([^"')\s;]+)["']?\s*\)?[^;]*;/gi, (_, value) => {
+        const ref = localURL(value, path);
+        if (!ref || seen.has(ref.path) || seen.size > 12 || !/\.css$/i.test(ref.path)) return '';
+        const target = draft.get(ref.path);
+        return target ? css(target.text, ref.path, new Set([...seen, ref.path])) : '';
+      }).replace(/url\(\s*(?:"([^"]*)"|'([^']*)'|([^)]*))\s*\)/gi, (_, double, single, bare) =>
+        'url("' + asset((double ?? single ?? bare).trim(), path) + '")');
+    }
+    for (const node of doc.querySelectorAll('script,base,iframe,frame,object,embed,meta[http-equiv],link:not([rel=stylesheet])')) node.remove();
+    for (const link of doc.querySelectorAll('link[rel=stylesheet]')) {
+      const ref = localURL(link.getAttribute('href'), entry);
+      const target = ref && draft.get(ref.path);
+      if (target?.text && /\.css$/i.test(ref.path)) {
+        const styleNode = doc.createElement('style');
+        styleNode.dataset.resolved = '';
+        styleNode.textContent = css(target.text, ref.path).replace(/<\/style/gi, '<\\/style');
+        styleNode.media = link.media;
+        link.replaceWith(styleNode);
+      } else link.remove();
+    }
+    for (const styleNode of doc.querySelectorAll('style:not([data-resolved])')) {
+      styleNode.textContent = css(styleNode.textContent, entry).replace(/<\/style/gi, '<\\/style');
+    }
+    for (const node of doc.querySelectorAll('*')) {
+      for (const attribute of [...node.attributes]) if (/^on/i.test(attribute.name) || ['srcset', 'ping', 'action', 'formaction', 'target'].includes(attribute.name)) node.removeAttribute(attribute.name);
+      for (const key of ['src', 'poster']) if (node.hasAttribute(key)) {
+        const found = asset(node.getAttribute(key), entry);
+        if (found) node.setAttribute(key, found); else node.removeAttribute(key);
+      }
+      if (node.hasAttribute('style')) node.setAttribute('style', css(node.getAttribute('style'), entry));
+    }
+    const safe = doc.createElement('meta');
+    safe.httpEquiv = 'Content-Security-Policy';
+    safe.content = "default-src 'none'; script-src 'none'; img-src blob: data:; style-src 'unsafe-inline'; font-src blob: data:; media-src blob: data:; connect-src 'none'; form-action 'none'; base-uri 'none'";
+    doc.head.prepend(safe);
+    frame.onload = () => {
+      const preview = frame.contentDocument;
+      if (!preview) return;
+      function jump(fragment) {
+        try {
+          const target = preview.getElementById(decodeURIComponent(fragment.replace(/^#/, '')));
+          if (target) target.scrollIntoView();
+        } catch { /* An invalid fragment has no preview target. */ }
+      }
+      if (hash) jump(hash);
+      preview.addEventListener('click', (event) => {
+        const link = event.target.closest('a[href], area[href]');
+        if (!link) return;
+        event.preventDefault();
+        const raw = link.getAttribute('href');
+        const reference = localURL(raw, entry);
+        if (reference && reference.path === entry && reference.hash) jump(reference.hash);
+        else if (reference && draft.has(reference.path) && /\.html?$/i.test(reference.path)) {
+          entry = reference.path; $('#fe-entry').value = entry; renderPreview(reference.hash);
+        } else note('This link opens outside the isolated preview.');
+      });
+      preview.addEventListener('submit', (event) => { event.preventDefault(); note('Form submitted in preview. No message was sent.'); });
+    };
+    frame.srcdoc = '<!doctype html>' + doc.documentElement.outerHTML;
+  }
+
+  function updateControls() {
+    for (const button of root.querySelectorAll('[data-fe-style]')) button.setAttribute('aria-pressed', String(button.dataset.feStyle === style));
+    for (const button of root.querySelectorAll('[data-fe-panel]')) button.setAttribute('aria-pressed', String(button.dataset.fePanel === editorPanel));
+    for (const button of root.querySelectorAll('[data-fe-version]')) {
+      button.setAttribute('aria-pressed', String(button.dataset.feVersion === version));
+      button.disabled = button.dataset.feVersion === 'proposal' && !proposal;
+    }
+    $('[data-fe="run"]').disabled = !entry || working;
+    $('[data-fe="run"]').textContent = working ? 'Codex is redesigning…' : 'Redesign with Codex ↗';
+    $('[data-fe="export"]').disabled = !entry;
+    $('[data-fe="restore"]').disabled = !prior || working;
+    $('#fe-editor').readOnly = working;
+  }
+  function refresh() {
+    $('#fe-name').textContent = project || 'Website canvas';
+    $('#fe-count').textContent = files.size ? files.size + ' project files' : 'No folder opened';
+    $('.fe-preview').hidden = editorPanel !== 'preview';
+    $('.fe-code').hidden = editorPanel !== 'code';
+    $('.fe-review').hidden = editorPanel !== 'review';
+    $('.fe-browser').hidden = !entry;
+    $('.fe-clear').hidden = Boolean(entry);
+    $('#fe-entry').replaceChildren(...[...files.keys()].filter((path) => /\.html?$/i.test(path)).map((path) => new Option(path, path)));
+    $('#fe-entry').value = entry;
+    $('.fe-files').replaceChildren(...[...files.values()].filter((file) => 'text' in file).map((file) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.dataset.feFile = file.path;
+      button.textContent = file.path;
+      button.setAttribute('aria-pressed', String(file.path === selected));
+      return button;
+    }));
+    const file = files.get(selected);
+    $('#fe-editor-label').textContent = file?.path || 'Select a source file';
+    $('#fe-editor').disabled = typeof file?.text !== 'string';
+    $('#fe-editor').value = file?.text ?? '';
+    renderReview();
+    updateControls();
+    renderPreview();
+  }
+  function renderReview() {
+    if (proposal && !proposal.files.some((edit) => edit.path === reviewPath)) reviewPath = proposal.files[0]?.path ?? '';
+    $('#fe-summary').textContent = proposal?.summary ?? 'Run Codex to review its changes here.';
+    const edited = proposal?.files.find((file) => file.path === reviewPath);
+    $('#fe-review-path').replaceChildren(...(proposal?.files ?? []).map((file) => new Option(file.path, file.path)));
+    $('#fe-review-path').value = reviewPath;
+    $('#fe-review-path').hidden = !edited;
+    $('.fe-diff').hidden = !edited;
+    $('#fe-before').textContent = files.get(reviewPath)?.text ?? '';
+    $('#fe-after').textContent = edited?.content ?? '';
+    $('[data-fe="apply"]').hidden = !edited;
+    $('[data-fe="discard"]').hidden = !proposal;
+  }
+  async function runCodex() {
+    if (!entry || working) return;
+    working = true;
+    updateControls();
+    note('Codex is reading the source and generating a reviewable proposal. This can take a few minutes.');
+    try {
+      const session = await fetch('/api/editor-session').then((res) => res.json());
+      const included = [...files.values()].filter((file) => modelSource.test(file.path) && 'text' in file);
+      const response = await fetch('/api/redesign', {
+        method: 'POST', headers: { 'Content-Type': 'application/json', 'X-WebStyler-Session': session.token },
+        body: JSON.stringify({ entry, style, intensity: direction, goal: $('#fe-goal').value,
+          files: included.map(({ path, text }) => ({ path, content: text })),
+          assets: [...files.keys()].filter((path) => !included.some((file) => file.path === path)) })
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'Codex did not return a proposal.');
+      proposal = result;
+      editorPanel = 'review';
+      version = result.files.length ? 'proposal' : 'draft';
+      note(result.files.length ? 'Codex proposed changes to ' + result.files.length + ' files.' : 'Codex did not propose any file changes.');
+      refresh();
+    } catch (error) { note(error.message, true); }
+    finally { working = false; updateControls(); }
+  }
+
+  // Store entries without compression so the browser can export the complete folder without dependencies.
+  async function exportZip() {
+    const enc = new TextEncoder();
+    const records = [];
+    const central = [];
+    let offset = 0;
+    let centralSize = 0;
+    function header(size, signature) {
+      const data = new Uint8Array(size);
+      const view = new DataView(data.buffer);
+      view.setUint32(0, signature, true);
+      return { data, u16: (at, v) => view.setUint16(at, v, true), u32: (at, v) => view.setUint32(at, v, true) };
+    }
+    for (const { path, text, blob } of files.values()) {
+      const name = enc.encode(path);
+      const bytes = typeof text === 'string' ? enc.encode(text) : new Uint8Array(await blob.arrayBuffer());
+      let sum = -1;
+      for (const byte of bytes) {
+        sum ^= byte;
+        for (let bit = 0; bit < 8; bit++) sum = (sum >>> 1) ^ ((sum & 1) ? 0xedb88320 : 0);
+      }
+      sum ^= -1;
+      const local = header(30, 0x04034b50);
+      local.u16(4, 20); local.u16(6, 0x800); local.u16(12, 0x21);
+      local.u32(14, sum); local.u32(18, bytes.length); local.u32(22, bytes.length); local.u16(26, name.length);
+      records.push(local.data, name, bytes);
+      const directory = header(46, 0x02014b50);
+      directory.u16(4, 20); directory.u16(6, 20); directory.u16(8, 0x800); directory.u16(14, 0x21);
+      directory.u32(16, sum); directory.u32(20, bytes.length); directory.u32(24, bytes.length); directory.u16(28, name.length); directory.u32(42, offset);
+      central.push(directory.data, name);
+      offset += local.data.length + name.length + bytes.length;
+      centralSize += directory.data.length + name.length;
+    }
+    const end = header(22, 0x06054b50);
+    end.u16(8, files.size); end.u16(10, files.size); end.u32(12, centralSize); end.u32(16, offset);
+    const url = URL.createObjectURL(new Blob([...records, ...central, end.data], { type: 'application/zip' }));
+    const link = document.createElement('a');
+    link.href = url; link.download = (project.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'website') + '-webstyler.zip';
+    document.body.append(link); link.click(); link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+  async function onClick(event) {
+    const button = event.target.closest('button');
+    if (!button) return;
+    const { fe: action, feStyle, feVersion, feWidth, fePanel, feFile } = button.dataset;
+    if (feStyle) { style = feStyle; updateControls(); return; }
+    if (feVersion) { version = feVersion; updateControls(); renderPreview(); return; }
+    if (feWidth) { $('.fe-frame-wrap').dataset.width = feWidth; return; }
+    if (fePanel) { editorPanel = fePanel; refresh(); return; }
+    if (feFile) { selected = feFile; refresh(); return; }
+    if (action === 'upload' && !working) {
+      if (!entry || confirm('Replace the currently open draft? Export it first to keep a copy.')) $('#fe-upload').click();
+    }
+    if (action === 'example' && !working && (!entry || confirm('Replace the currently open draft with the example?'))) {
+      try { await loadExample(); } catch (error) { note(error.message, true); }
+    }
+    if (action === 'run') await runCodex();
+    if (action === 'add' && !working) {
+      const path = prompt('File path, for example about.html or css/theme.css');
+      if (path === null) return;
+      if (!cleanPath(path) || !editable.test(path) || files.has(path)) { note('Choose a new supported file path.', true); return; }
+      files.set(path, textFile(path, '')); selected = path;
+      if (!entry && /\.html?$/i.test(path)) { entry = path; project ||= 'Website'; }
+      if (proposal) { proposal = null; version = 'draft'; }
+      refresh();
+    }
+    if (action === 'discard') { proposal = null; version = 'draft'; refresh(); note('Proposal discarded.'); }
+    if (action === 'apply' && proposal) {
+      prior = new Map([...files].map(([key, value]) => [key, { ...value }]));
+      for (const file of proposal.files) files.set(file.path, textFile(file.path, file.content));
+      proposal = null; version = 'draft'; editorPanel = 'preview'; refresh(); note('Codex proposal applied to the open draft.');
+    }
+    if (action === 'restore' && prior) {
+      files = prior; prior = null; proposal = null; version = 'draft'; refresh(); note('Pre-Codex draft restored.');
+    }
+    if (action === 'export') {
+      try { await exportZip(); note('Website ZIP exported.'); } catch { note('Could not export the website.', true); }
+    }
+  }
+  globalThis.WebStylerFolderEditor = { mount };
+})();

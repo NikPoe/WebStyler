@@ -1,5 +1,6 @@
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
+import { handleCodexEndpoint } from './codex-redesign.mjs';
 
 const host = '127.0.0.1';
 const port = 8080;
@@ -9,17 +10,27 @@ const files = new Map([
   ['/style.css', ['style.css', 'text/css; charset=utf-8']],
   ['/redesign-studio.css', ['redesign-studio.css', 'text/css; charset=utf-8']],
   ['/redesign-studio.js', ['redesign-studio.js', 'text/javascript; charset=utf-8']],
+  ['/folder-editor.js', ['folder-editor.js', 'text/javascript; charset=utf-8']],
+  ['/folder-editor.css', ['folder-editor.css', 'text/css; charset=utf-8']],
   ['/app.js', ['app.js', 'text/javascript; charset=utf-8']],
   ['/taste-profile.js', ['taste-profile.js', 'text/javascript; charset=utf-8']],
   ['/residence.webp', ['residence.webp', 'image/webp']]
 ]);
 
 const server = http.createServer(async (request, response) => {
+  if (!['localhost:' + port, '127.0.0.1:' + port].includes(request.headers.host)) {
+    response.writeHead(403).end('Use localhost');
+    return;
+  }
+  const route = request.url.split('?')[0];
+  if (route.startsWith('/api/')) {
+    await handleCodexEndpoint(request, response, route);
+    return;
+  }
   if (request.method !== 'GET' && request.method !== 'HEAD') {
     response.writeHead(405, { Allow: 'GET, HEAD' }).end();
     return;
   }
-  const route = request.url.split('?')[0];
   const entry = files.get(route);
   if (!entry) {
     response.writeHead(404).end('Not found');
