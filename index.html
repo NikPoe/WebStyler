@@ -12,6 +12,9 @@
   <script src="taste-profile.js" defer></script>
   <script src="redesign-studio.js" defer></script>
   <script src="model-settings.js" defer></script>
+  <script src="zip-writer.js" defer></script>
+  <script src="site-audit.js" defer></script>
+  <script src="site-scan.js" defer></script>
   <script src="folder-editor.js" defer></script>
   <script src="app.js" defer></script>
 </head>
@@ -26,17 +29,15 @@
         <a href="#editor" data-route="editor"><span data-icon="folder"></span>Website Editor</a>
         <a href="#redesign" data-route="redesign"><span data-icon="split"></span>Redesign Studio</a>
         <a href="#scanner" data-route="scanner"><span data-icon="scan"></span>Website Scanner</a>
-        <a href="#style-lab" data-route="style-lab" aria-current="page"><span data-icon="layers"></span>Style Lab</a>
-        <a href="#findings" data-route="findings"><span data-icon="shield"></span>Security &amp; Bugs</a>
-        <a href="#repair" data-route="repair"><span data-icon="code"></span>AI Repair</a>
-        <p>MANAGE</p>
-        <a href="#projects" data-route="projects"><span data-icon="folder"></span>Projects</a>
-        <a href="#reports" data-route="reports"><span data-icon="file"></span>Reports</a>
+        <a href="#bugs" data-route="bugs"><span data-icon="bug"></span>Bug Finder</a>
+        <a href="#style-lab" data-route="style-lab"><span data-icon="layers"></span>Style Lab</a>
       </nav>
       <div class="project-foot"><span class="avatar">F</span><span><b>Forma Studio</b><small>Demo workspace</small></span></div>
     </aside>
     <div class="content">
-      <header class="topbar"><div class="crumb"><span>Workspace</span><span aria-hidden="true">/</span><b id="crumb">Style Lab</b></div><span class="status"><i></i>Demo mode</span></header>
+      <header class="topbar"><div class="crumb"><span>Workspace</span><span aria-hidden="true">/</span><b id="crumb">Website Editor</b></div>
+        <div class="topbar-tools"><span class="status"><i></i>Local workspace</span>
+        <button type="button" class="theme-toggle" id="theme-toggle" aria-pressed="false" aria-label="Switch to light theme" title="Switch between the dark and the light theme"><span data-icon="moon"></span><span class="theme-label">Dark</span></button></div></header>
       <main id="workspace" tabindex="-1">
         <div id="redesign-page" hidden></div>
         <div id="folder-editor-page" hidden></div>

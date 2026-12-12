@@ -25,7 +25,8 @@
         <label>Provider<select name="provider" required></select></label>
         <p data-provider-note></p>
         <label data-fields="ollama" hidden>Ollama address<input name="ollamaUrl" type="url" autocomplete="off"></label>
-        <label data-fields="model" hidden>Model name<input name="model" maxlength="200" list="fe-known-models" autocomplete="off" placeholder="Select or enter a model"></label>
+        <label data-fields="model" hidden>Model<input name="model" maxlength="200" list="fe-known-models" autocomplete="off" placeholder="Select or type a model"></label>
+        <p data-model-note hidden></p>
         <datalist id="fe-known-models"></datalist>
         <label data-fields="key" hidden>API key<input name="apiKey" type="password" maxlength="500" autocomplete="new-password" spellcheck="false"></label>
         <label class="fe-model-check" data-fields="clear" hidden><input name="clearKey" type="checkbox"> Forget the saved key</label>
@@ -49,15 +50,26 @@
       apiKey.value = '';
       clearKey.checked = false;
       apiKey.placeholder = active.keySet ? 'Key configured · leave blank to keep it' : 'Paste your API key';
-      knownModels.replaceChildren();
+      knownModels.replaceChildren(...(active.models ?? []).map((id) => new Option(id, id)));
+      const modelNote = dialog.querySelector('[data-model-note]');
+      modelNote.hidden = false;
+      model.placeholder = active.id === 'codex' ? 'Codex config default' : 'Select or type a model';
+      modelNote.textContent = active.id === 'claude-code'
+        ? 'Claude Code runs the selected model. sonnet, opus and haiku follow the latest version. A full model name also works.'
+        : active.id === 'codex'
+          ? 'Choose a Codex model such as gpt-6.2-sol or gpt-6.2-astra. Leave the field empty to use the model in your Codex config.'
+          : active.id === 'ollama'
+            ? 'Choose a model installed on this machine. Save and test lists the models Ollama reports.'
+            : 'Choose a model from the list or type a name. Save and test lists the models your key can use.';
       for (const [field, visible] of Object.entries({
-        ollama: active.id === 'ollama', model: active.id !== 'codex', key: active.requiresKey, clear: active.keySet
+        ollama: active.id === 'ollama', model: true, key: active.requiresKey, clear: active.keySet
       })) {
         const label = dialog.querySelector('[data-fields="' + field + '"]');
         label.hidden = !visible;
         label.querySelector('input').disabled = !visible;
       }
-      dialog.querySelector('[data-provider-note]').textContent = active.id === 'codex' ? 'Uses the signed-in Codex CLI on this computer.' :
+      dialog.querySelector('[data-provider-note]').textContent = active.id === 'claude-code' ? 'Uses the signed-in Claude Code CLI on this computer as the coding backend.' :
+        active.id === 'codex' ? 'Uses the signed-in Codex CLI on this computer as the coding backend. Choose the model below.' :
         active.id === 'ollama' ? 'Uses an installed Ollama model. The default endpoint is local.' :
           'Sends the editable source to ' + active.label + ' when you run a redesign. Keys entered here stay in server memory and are cleared on restart.';
     }
@@ -89,7 +101,8 @@
         changed(settings);
         if (test) {
           const result = await call('/api/model-test', {});
-          knownModels.replaceChildren(...result.models.map((id) => new Option(id, id)));
+          const choices = [...new Set([...result.models, ...(settings.providers.find((item) => item.id === provider.value)?.models ?? [])])];
+          knownModels.replaceChildren(...choices.map((id) => new Option(id, id)));
           status.textContent = result.label + ' is reachable. ' +
             (result.models.length ? result.models.length + ' models found. Choose or type one above, then save.' :
               result.label === 'Ollama' ? 'No installed models were returned.' : '');

@@ -1,17 +1,25 @@
 // Provider selection and API shapes adapted from WebStyler test-backend (2a6783b).
 import { fileURLToPath } from 'node:url';
 import { execFile } from 'node:child_process';
+import { claudeModels, testClaudeCode } from './claude-code.mjs';
 
 for (const path of ['.env', 'backend/.env']) {
   try { process.loadEnvFile(fileURLToPath(new URL(path, import.meta.url))); }
   catch (error) { if (error.code !== 'ENOENT') throw error; }
 }
 
+// Curated model names, newest first. Model connection also lists the models a
+// key or a local server reports, so an older or newer name still works.
+const codexModels = ['gpt-6.2-sol', 'gpt-6.2-astra', 'gpt-6.1-terra', 'gpt-6-luna'];
+const openaiModels = ['gpt-6.2-astra', 'gpt-6.2-sol', 'gpt-6.1-terra', 'gpt-6-luna'];
+const anthropicModels = ['claude-fable-5-2', 'claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'];
+
 const specs = {
-  codex: { label: 'Codex CLI', model: '' },
-  ollama: { label: 'Ollama', model: process.env.OLLAMA_MODEL || 'llama3.2' },
-  openai: { label: 'OpenAI API', model: process.env.OPENAI_MODEL || '', key: process.env.OPENAI_API_KEY || '' },
-  anthropic: { label: 'Anthropic API', model: process.env.ANTHROPIC_MODEL || '', key: process.env.ANTHROPIC_API_KEY || '' }
+  'claude-code': { label: 'Claude Code', model: process.env.CLAUDE_CODE_MODEL || 'sonnet', choices: claudeModels },
+  codex: { label: 'Codex CLI', model: process.env.CODEX_MODEL || '', choices: codexModels },
+  ollama: { label: 'Ollama', model: process.env.OLLAMA_MODEL || 'llama3.2', choices: [] },
+  openai: { label: 'OpenAI API', model: process.env.OPENAI_MODEL || '', key: process.env.OPENAI_API_KEY || '', choices: openaiModels },
+  anthropic: { label: 'Anthropic API', model: process.env.ANTHROPIC_MODEL || '', key: process.env.ANTHROPIC_API_KEY || '', choices: anthropicModels }
 };
 
 function baseUrl(value, defaultUrl) {
@@ -25,7 +33,7 @@ function baseUrl(value, defaultUrl) {
 let ollamaUrl = baseUrl(process.env.OLLAMA_URL, 'http://127.0.0.1:11434');
 const openaiUrl = baseUrl(process.env.OPENAI_BASE_URL, 'https://api.openai.com');
 const anthropicUrl = baseUrl(process.env.ANTHROPIC_BASE_URL, 'https://api.anthropic.com');
-let current = Object.hasOwn(specs, process.env.MODEL_PROVIDER) ? process.env.MODEL_PROVIDER : 'codex';
+let current = Object.hasOwn(specs, process.env.MODEL_PROVIDER) ? process.env.MODEL_PROVIDER : 'claude-code';
 const configuredTimeout = Number(process.env.REQUEST_TIMEOUT_MS);
 const timeout = Number.isFinite(configuredTimeout) && configuredTimeout >= 5000
   ? Math.min(configuredTimeout, 240000) : 180000;
@@ -37,7 +45,7 @@ export function modelSettings() {
     provider: current,
     ollamaUrl,
     providers: Object.entries(specs).map(([id, value]) => ({
-      id, label: value.label, model: value.model,
+      id, label: value.label, model: value.model, models: value.choices ?? [],
       requiresKey: Object.hasOwn(value, 'key'), keySet: Boolean(value.key)
     }))
   };
@@ -48,9 +56,14 @@ export function setModelSettings(input) {
   if (typeof id !== 'string' || !Object.hasOwn(specs, id)) throw new Error('Choose a supported model provider.');
   const next = { ...specs[id] };
   let nextOllama = ollamaUrl;
-  if (id !== 'codex' && typeof input.model === 'string') {
+  if (typeof input.model === 'string') {
     const model = input.model.trim();
     if (model.length > 200 || /[\x00-\x1f]/.test(model)) throw new Error('Enter a valid model name.');
+    if (model && ['claude-code', 'codex'].includes(id) && !/^[a-z0-9][a-z0-9._:-]{0,199}$/i.test(model)) {
+      throw new Error(id === 'claude-code'
+        ? 'Use a model alias such as sonnet, opus or haiku, or a full model name.'
+        : 'Use a Codex model name such as gpt-6.2-sol.');
+    }
     next.model = model;
   }
   if (id === 'ollama' && typeof input.ollamaUrl === 'string' && input.ollamaUrl !== ollamaUrl) {
@@ -110,6 +123,7 @@ async function request(connection, route, body, maxTime) {
 
 export async function testModelConnection() {
   const connection = modelConnection({ listOnly: true });
+  if (connection.id === 'claude-code') return testClaudeCode();
   if (connection.id === 'codex') {
     await new Promise((resolve, reject) => {
       execFile(codexExecutable(), ['login', 'status'], { timeout: 10000, windowsHide: true }, (error) =>

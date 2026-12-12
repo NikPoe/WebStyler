@@ -4,16 +4,16 @@ const icons = {
   grid: '<rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/>',
   scan: '<path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5m0-3h16"/>',
   layers: '<path d="m3 8 9-5 9 5-9 5zm0 4 9 5 9-5m-18 4 9 5 9-5"/>',
-  shield: '<path d="M12 22c5-2 8-5 8-10V5l-8-3-8 3v7c0 5 3 8 8 10zM9 12l2 2 4-4"/>',
-  code: '<path d="m8 6-6 6 6 6m8-12 6 6-6 6m-2-15-4 18"/>',
+  bug: '<path d="M8 6a4 4 0 0 1 8 0v2H8zM6 10h12v4a6 6 0 0 1-12 0zM12 10v10M3 12h3m12 0h3M3 17h3m12 0h3"/>',
   folder: '<path d="M3 6h7l2 2h9v12H3z"/>',
-  file: '<path d="M6 3h8l4 4v14H6zm8 0v5h4M9 12h6m-6 4h6"/>',
   download: '<path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/>',
   desktop: '<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8m-4-4v4"/>',
   tablet: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M11 18h2"/>',
   mobile: '<rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/>',
   split: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M12 5v14"/>',
-  reset: '<path d="M3 11a9 9 0 1 1 2 7M3 5v6h6"/>'
+  reset: '<path d="M3 11a9 9 0 1 1 2 7M3 5v6h6"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5M17.5 17.5 19 19M19 5l-1.5 1.5M6.5 17.5 5 19"/>',
+  moon: '<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/>'
 };
 
 function renderIcons(root = document) {
@@ -21,6 +21,31 @@ function renderIcons(root = document) {
     element.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">' + icons[element.dataset.icon] + '</svg>';
   }
 }
+
+// Theme: the saved choice wins, then the operating system preference.
+const themeKey = 'siteforge.theme';
+const themeMeta = document.querySelector('meta[name=theme-color]');
+function applyTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  const button = byId('theme-toggle');
+  const light = theme === 'light';
+  button.setAttribute('aria-pressed', String(light));
+  button.setAttribute('aria-label', light ? 'Switch to dark theme' : 'Switch to light theme');
+  button.innerHTML = '<span data-icon="' + (light ? 'moon' : 'sun') + '"></span><span class="theme-label">' + (light ? 'Light' : 'Dark') + '</span>';
+  themeMeta.content = light ? '#f2eee3' : '#121310';
+  renderIcons(button);
+}
+let theme = 'dark';
+try {
+  const saved = localStorage.getItem(themeKey);
+  theme = saved === 'light' || saved === 'dark' ? saved : (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+} catch { /* Storage can be blocked; keep the dark theme. */ }
+applyTheme(theme);
+byId('theme-toggle').addEventListener('click', () => {
+  theme = theme === 'light' ? 'dark' : 'light';
+  applyTheme(theme);
+  try { localStorage.setItem(themeKey, theme); } catch { /* The choice stays for this session. */ }
+});
 
 const profiles = [
   { name: 'Editorial', paper: '#f4e9d8', ink: '#292018', accent: '#7d5139', font: 'Georgia, serif', size: 10, space: 28, weight: 500, inset: 5, radius: 0 },
@@ -35,6 +60,7 @@ const fonts = {
   auto: ['Follow preset', ''],
   'dm-sans': ['DM Sans', '"DM Sans", system-ui, sans-serif', 'DM+Sans:wght@400;500;600;700'],
   'space-grotesk': ['Space Grotesk', '"Space Grotesk", system-ui, sans-serif', 'Space+Grotesk:wght@400;500;600;700'],
+  geo: ['Instrument Serif', '"Instrument Serif", Georgia, serif', 'Instrument+Serif:ital@0;1'],
   georgia: ['Georgia', 'Georgia, serif'],
   palatino: ['Palatino', '"Palatino Linotype", Palatino, Georgia, serif'],
   arial: ['Arial', 'Arial, sans-serif'],
@@ -215,46 +241,36 @@ for (const control of ['mode', 'device']) {
   });
 }
 
-const findings = [
-  { group: 'Accessibility', severity: 'High', title: 'Project image lacks alternative text', location: '/work · .project-card img', evidence: 'The image has no alt attribute.', action: 'Add a short description of the featured project.' },
-  { group: 'Bug', severity: 'Medium', title: 'Contact link points to an old route', location: '/ · footer navigation', evidence: 'The demo footer links to /contact-old.', action: 'Point the footer link to /contact.' },
-  { group: 'Security', severity: 'Low', title: 'Referrer Policy header omitted', location: '/ · response headers', evidence: 'The demo response does not set Referrer-Policy.', action: 'Set an explicit referrer policy that meets the site’s requirements.' }
-];
-const patch = '<span class="removed">- &lt;a href="/contact-old"&gt;Contact&lt;/a&gt;</span>\n<span class="added">+ &lt;a href="/contact"&gt;Contact&lt;/a&gt;</span>';
 const routes = {
-  overview: ['Overview', 'See the current project and available workflows.'],
-  scanner: ['Website Scanner', 'Set up an authorized project and explore the example findings.'],
-  projects: ['Projects', 'Manage the website addresses saved in this browser.'],
-  findings: ['Security & Bugs', 'Review sample findings by category, location and severity.'],
-  repair: ['AI Repair', 'Review an example change before approving it.'],
-  reports: ['Reports', 'Export the sample findings and review state.'],
-  redesign: ['Redesign Studio', ''],
-  editor: ['Website Editor', ''],
-  'style-lab': ['Style Lab', '']
+  overview: 'Overview',
+  scanner: 'Website Scanner',
+  bugs: 'Bug Finder',
+  redesign: 'Redesign Studio',
+  editor: 'Website Editor',
+  'style-lab': 'Style Lab'
 };
 const page = byId('other-page');
-let approved = false;
-let projectUrls = [];
 
-try {
-  const saved = JSON.parse(localStorage.getItem('siteforge.projectUrls') ?? '[]');
-  if (Array.isArray(saved)) projectUrls = saved.filter((value) => typeof value === 'string');
-} catch { /* The demo can run without browser storage. */ }
-
-function renderFindings() {
-  const group = byId('category').value;
-  byId('results').innerHTML = findings.filter((item) => group === 'all' || group === item.group).map((item) =>
-    '<details><summary><mark>' + item.severity + '</mark>' + item.title + '</summary>' +
-    '<p><b>Location</b> · ' + item.location + '<br><b>Evidence</b> · ' + item.evidence +
-    '<br><b>Recommendation</b> · ' + item.action + '</p></details>').join('');
+function overviewPage() {
+  const cards = [
+    ['#editor', '01', 'Website Editor', 'Open a whole folder, choose a design direction and review every changed file before you apply it. Claude Code runs as the coding backend.'],
+    ['#scanner', '02', 'Website Scanner', 'Rate the site in seven areas and see the real bugs with file and line.'],
+    ['#bugs', '03', 'Bug Finder', 'Read each finding with evidence and a fix. Send the list to the coding backend and review the patch.'],
+    ['#redesign', '04', 'Redesign Studio', 'Shape the full starter page with structure, palette, type and spacing controls.'],
+    ['#style-lab', '05', 'Style Lab', 'Compare a before and after preview and export design tokens.'],
+    ['#scanner', '06', 'How it works', 'Everything runs on this computer. Source leaves the machine only when you press a redesign or fix button.']
+  ];
+  return '<header class="intro"><div><div class="eyebrow"><span data-icon="grid"></span> WORKSPACE</div><h1>One workspace<span>.</span></h1>' +
+    '<p>Open a folder, redesign it, rate it, find the bugs and fix them.</p></div><a class="button primary" href="#editor">Open a website</a></header>' +
+    '<div class="scan-grid">' + cards.map(([href, index, title, copy]) =>
+      '<a class="scan-card" href="' + href + '"><header><h3>' + title + '</h3><span class="scan-grade">' + index + '</span></header><p>' + copy + '</p></a>').join('') + '</div>';
 }
 
 function showRoute() {
   const requested = location.hash.slice(1);
   const name = Object.hasOwn(routes, requested) ? requested : 'editor';
-  const [title, description] = routes[name];
-  document.title = title + ' · Siteforge AI';
-  byId('crumb').textContent = title;
+  document.title = routes[name] + ' · Siteforge AI';
+  byId('crumb').textContent = routes[name];
   for (const link of document.querySelectorAll('[data-route]')) {
     if (link.dataset.route === name) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
@@ -264,64 +280,14 @@ function showRoute() {
   redesign.hidden = name !== 'redesign';
   const folderEditor = byId('folder-editor-page');
   folderEditor.hidden = name !== 'editor';
+  const tool = name === 'scanner' || name === 'bugs';
   page.hidden = name === 'style-lab' || name === 'redesign' || name === 'editor';
   if (name === 'editor') WebStylerFolderEditor.mount(folderEditor);
   if (name === 'redesign') WebStylerStudio.mount(redesign);
   if (page.hidden) return;
-
-  const views = {
-    overview: '<div class="rs-overview-copy"><h2>Redesign your website.</h2><p>Open your website folder, choose a design direction, and review the files Codex proposes to change.</p><div class="row"><a class="button primary" href="#editor">Open Website Editor</a><a class="button" href="#redesign">Edit the starter</a></div></div><img src="residence.webp" alt="Concrete residence designed around existing olive trees">',
-    scanner: '<h2>Open a local website</h2><p>The Website Editor accepts a folder containing HTML, CSS and assets.</p><div class="row"><a class="button primary" href="#editor">Open Website Editor</a></div><h2 class="scanner-address">Website address</h2><p>Save a project locally. Live website scans require the scan service.</p><form id="site-form"><label for="target">URL</label><input id="target" type="url" required placeholder="https://"><label><input type="checkbox" required> I am authorized to review this website.</label><div class="row"><button class="button">Save project</button><a class="button" href="#findings">Open sample results</a></div></form>',
-    projects: '<h2>Projects in this browser</h2><p>Forma Studio · Demo project</p><ul id="project-urls"></ul><a class="button primary" href="#scanner">Add a project</a>',
-    findings: '<h2>Sample findings</h2><p>These examples illustrate the result format for a future scan.</p><label for="category">Category</label><select id="category"><option value="all">All categories</option><option>Accessibility</option><option>Bug</option><option>Security</option></select><div id="results"></div>',
-    repair: '<h2>Update the contact link</h2><p>Example change · footer.html</p><pre>' + patch + '</pre><p id="patch-state" role="status">' + (approved ? 'Approved in this demo session.' : 'Awaiting review · Tests unavailable in demo mode.') + '</p><button id="review-patch" class="button primary">' + (approved ? 'Undo demo approval' : 'Approve demo change') + '</button>',
-    reports: '<h2>Forma Studio report</h2><p>Demo report · 3 sample findings</p><button id="report" class="button primary">Download report</button>'
-  };
-  page.innerHTML = '<header class="intro"><div><h1>' + title.replace('&', '&amp;') + '<span>.</span></h1><p>' + description + '</p></div></header>' +
-    '<section class="panel utility' + (name === 'overview' ? ' rs-overview' : '') + '">' + views[name] + '</section>';
-
-  if (name === 'findings') {
-    byId('category').addEventListener('change', renderFindings);
-    renderFindings();
-  }
-  if (name === 'projects') for (const address of projectUrls) {
-    const item = document.createElement('li');
-    item.textContent = address;
-    byId('project-urls').append(item);
-  }
-  byId('site-form')?.addEventListener('submit', (event) => {
-    event.preventDefault();
-    const input = byId('target');
-    let url;
-    try { url = new URL(input.value); }
-    catch { /* The same validation message applies to malformed addresses. */ }
-    if (!url || !['http:', 'https:'].includes(url.protocol) || url.username || url.password) {
-      input.setCustomValidity('Enter an HTTP or HTTPS address without credentials.');
-      input.reportValidity();
-      return;
-    }
-    if (!projectUrls.includes(url.href)) projectUrls.push(url.href);
-    try { localStorage.setItem('siteforge.projectUrls', JSON.stringify(projectUrls)); }
-    catch { notify('Project saved for this session. Browser storage is unavailable.'); }
-    location.hash = 'projects';
-  });
-  byId('target')?.addEventListener('input', (event) => event.target.setCustomValidity(''));
-  byId('review-patch')?.addEventListener('click', (event) => {
-    approved = !approved;
-    byId('patch-state').textContent = approved ? 'Approved in this demo session.' : 'Awaiting review · Tests unavailable in demo mode.';
-    event.target.textContent = approved ? 'Undo demo approval' : 'Approve demo change';
-  });
-  byId('report')?.addEventListener('click', () => {
-    const sections = findings.map((item) => [
-      '## ' + item.title,
-      item.group + ' · ' + item.severity,
-      '- Location: ' + item.location,
-      '- Evidence: ' + item.evidence,
-      '- Recommendation: ' + item.action
-    ].join('\n'));
-    download('forma-demo-report.md', ['# Forma Studio · Demo report', 'Values are sample data.', ...sections,
-      'Demo patch state: ' + (approved ? 'approved' : 'awaiting review')].join('\n\n'), 'text/markdown');
-  });
+  if (tool) { WebStylerScan.mount(page, { tab: name === 'bugs' ? 'bugs' : 'ratings' }); return; }
+  if (name === 'overview') page.innerHTML = overviewPage();
+  renderIcons(page);
 }
 
 renderIcons();

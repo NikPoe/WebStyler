@@ -2,42 +2,56 @@
 
 ## Run locally
 
-Install Node.js, then run `npm start` in this repository. Open [WebStyler on localhost](http://localhost:8080). The server binds to the local machine and requires no npm dependencies.
+Install Node.js, then run `npm start` in this repository. Open [WebStyler on localhost](http://localhost:8080). The server binds to the local machine and needs no npm dependencies.
 
-The Style Lab compares the original and the redesign. Choose presets, mix styles, set independent heading and body fonts, adjust spacing, and export your design tokens as CSS. When a web font is selected, the CSS includes its Google Fonts import.
+The workspace has a dark and a light theme. Use the button in the top bar to switch. The browser keeps your choice.
 
-The **Design brief** exports a JSON snapshot of the user's goals, scope, protected values, and preview tokens. Projects and scan examples are local frontend features. Model selection and integration belong to the separate model project.
+## Website Editor
 
-## Website Editor with Codex
+Open `/#editor` and choose **Open folder**, **Upload files or ZIP**, or **Load working example**. You can also drop files onto the canvas. A folder or a ZIP opens a whole website and keeps its relative paths. For a framework site, choose its static export. There is no web-address import: WebStyler works on the files you open.
 
-Open `/#editor` and choose **Upload files or ZIP**, **Open folder**, or **Load working example**. You can also drop files onto the canvas. Individual uploads add to the open draft. A ZIP or folder opens a separate website and preserves relative paths. For a framework site, choose its static export. Choose a style, set redesign intensity, and tell Codex what to preserve.
+The coding backend is the signed-in Claude Code CLI. Run `claude auth login` if needed. If Node cannot find the executable, set `WEBSTYLER_CLAUDE` to its absolute path before `npm start`. The Codex CLI works too: run `codex login`, and set `WEBSTYLER_CODEX` when Node cannot find it.
 
-The local server uses the signed-in Codex CLI. Run `codex login` if needed. If Node cannot find the executable, set `WEBSTYLER_CODEX` to its absolute path before running `npm start`.
+Choose a style and **Redesign intensity**, then set the **Design details**: an accent colour, the motion level, the type pairing and a corner radius. These values go into the design prompt. Then tell the model what to keep or change.
 
-Clicking **Redesign with Codex** sends supported source files and asset names to the signed-in model. The adapter runs Codex with a structured output schema, the pinned Taste guidance, and no shell tools. The proposed website opens in Preview as soon as Codex returns. Use Review for the changed file list and expand **Show source changes** to see replacement text. Apply or discard the proposal, then export the open draft as a ZIP. Imported scripts and external requests are disabled in the preview; export preserves the original scripts. The folder on disk stays intact.
+Clicking **Redesign with Claude Code** sends the supported source files and the asset names to the selected model. The adapter runs the CLI in print mode with the pinned Taste guidance and without shell tools. The proposal opens in Preview as soon as it arrives. Use **Review** for the changed file list and **Show source changes** for the replacement text. Apply or discard the proposal, then export the draft as a ZIP. Imported scripts stay inactive in the preview; export keeps them. The folder on disk is never changed.
 
-**Compare** shows the last draft and the new Codex proposal side by side. Choose **Codex** to open the result at full width. The editor saves the last website and any completed proposal in the current browser.
+**Second design pass** is on by default. The first call sets the art direction and rewrites the site. WebStyler shows that draft while a second call reviews navigation, composition, responsive layout and accessibility. The editor polls the local job and reconnects after a reload while the same server runs. Turn the second pass off for faster iteration.
 
-Use **Save & preview** or **Ctrl+S** in **Code** to open the saved draft. **New file** accepts a relative path, so you can create another page or stylesheet without leaving the editor. Edits made while Codex is running are kept, and a proposal based on the old draft is discarded.
+Base64 images and fonts embedded in source stay in the browser. The model sees temporary filenames, and the editor restores the original media in the proposal and the export.
 
-**Second design pass** is enabled by default. Codex first sets the art direction and rewrites the site. WebStyler shows the first draft as soon as it arrives, while another Codex call reviews the source for navigation, composition, responsive layout and accessibility. The editor polls the local job and reconnects after a reload while the same local server is running. If the second pass fails, WebStyler keeps and labels the first proposal. Turn off the second pass for faster iteration.
+## Website Scanner
 
-Base64 images and fonts embedded in source stay in the browser. Codex receives temporary filenames for them, and the editor restores the original media when displaying or exporting its proposal.
+Open `/#scanner`, then open a folder or load the example. The scanner reads HTML, CSS and JavaScript and gives a score from 0 to 100 with a letter grade in seven areas: Accessibility, Bugs, SEO, Content, Speed, Links & assets and Design consistency. Each card shows how many issues it found. Below the cards, the full list shows every issue with its file, line, evidence and a suggested fix.
+
+The audit is local and static. It does not run page code. It finds, among other things: missing `lang`, viewport, doctype and title, missing alt text, form fields without labels, frames without a title, lost focus outlines, heading order problems, duplicate IDs, dead links, missing pages, images, scripts and stylesheets, inline handlers, deprecated tags, `!important` noise, `innerHTML` writes, `eval` and placeholder copy. A site with a high-severity finding cannot show an A grade.
+
+The scanner keeps the folder for the current browser session. After a reload, open the folder again. It does not read the editor draft; open the same folder here.
+
+## Bug Finder
+
+Open `/#bugs` to open the scanner on the findings list. Use the severity filters to review the list. **Fix these findings with Claude Code** sends the findings and the source to the coding backend. The backend returns only the changed files, and every change is shown before you use it. **Download fixed website (ZIP)** writes the patched folder to your disk. Nothing is written until you download.
+
+The fixer uses the same model connection as the editor. It applies the smallest change per finding and does not restyle the site.
 
 ### Model connection
 
-The Website Editor supports Codex CLI, Ollama, OpenAI API and Anthropic API through the same redesign flow. Open **Model connection**, choose a provider, and enter a model name. **Save and test** checks the selected provider and lists visible models without sending source files. For Ollama, start the local server and install a model first. The selected model must support structured JSON output. Cloud providers require their own API key.
+Open **Model connection** in the editor or the scanner to choose a provider and a model. Claude Code is the default coding backend: it runs the signed-in CLI in print mode, and its model list offers `sonnet`, `opus` and `haiku`. Codex CLI runs the signed-in CLI with the chosen model: pick one from the list such as `gpt-6.2-sol`, or leave the field empty to use the model in your Codex config. The API providers list their current models such as `gpt-6.2-astra` and `claude-fable-5-2`. Every list accepts any other model name that the provider or CLI supports. **Save and test** checks the provider and lists the models it reports, without sending source files.
 
-Connection settings and keys entered in the editor apply to the current local server session. To keep defaults across restarts, copy `.env.example` to `.env` and fill in the values you need. The server also reads an existing `backend/.env` from the backend branch when present. Startup environment variables take precedence. Hosted endpoints use the official provider URLs by default; only trusted endpoints should be configured using `OPENAI_BASE_URL` or `ANTHROPIC_BASE_URL`.
+Connection settings and keys entered in the interface last for the current server session. To keep defaults across restarts, copy `.env.example` to `.env` and fill in the values you need. Startup environment variables take precedence. Hosted endpoints use the official provider URLs by default; only trusted endpoints should be configured with `OPENAI_BASE_URL` or `ANTHROPIC_BASE_URL`.
 
-The provider options and connection workflow were adapted from `origin/test-backend` at commit `2a6783b`. This server handles the requests on port 8080.
+## Style Lab
+
+The Style Lab compares the original and the redesign. Choose presets, mix styles, set independent heading and body fonts, adjust spacing, and export the design tokens as CSS. When a web font is selected, the CSS includes its Google Fonts import.
+
+The **Design brief** exports a JSON snapshot of the goals, scope, protected values and preview tokens.
 
 ## Redesign Studio
 
-Open `/#redesign` to edit the Forma Studio starter. Add, reorder, hide, or remove sections, edit the navigation and page copy, change section layouts, and replace section images. The Design tab controls palette overrides, typography, spacing and corners. Edits are saved in the current browser and undoable during the session. Use Original and Draft to compare the starter and your current page.
+Open `/#redesign` to edit the Forma Studio starter. Add, reorder, hide or remove sections, edit navigation and copy, change section layouts, and replace section images. The Design tab controls palette overrides, typography, spacing and corners. Edits are saved in the browser and can be undone during the session.
 
-**Export HTML** produces a self-contained static page with embedded images and optional Google Fonts. **Master prompt** combines the actual draft structure with the user's goals, audience, site scope, and constraints. The Markdown export guides an external agent through inspection, art direction, implementation, browser verification, and review of the authorized source project. It references the pinned Taste Skill version. Use the existing external MCP host to supply the prompt, optional HTML preview, and authorized project access.
+**Export HTML** produces a self-contained static page with embedded images and optional Google Fonts. **Master prompt** combines the draft structure with the goals, audience, scope and constraints.
 
 ## Taste Skill
 
-The design brief uses a browser-side profile based on [Leonxlnx/taste-skill](https://github.com/Leonxlnx/taste-skill). The offline references and MIT license are in `vendor/taste-skill`, pinned to `952435f63acece7d2fcb4b4d3c1786c1c43603e0`.
+The design prompts use a browser-side profile based on [Leonxlnx/taste-skill](https://github.com/Leonxlnx/taste-skill). The offline references and the MIT license are in `vendor/taste-skill`, pinned to `952435f63acece7d2fcb4b4d3c1786c1c43603e0`.
