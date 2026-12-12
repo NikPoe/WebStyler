@@ -13,6 +13,17 @@
 .fe-clear p{color:#c3c6b7;max-width:45ch;line-height:1.6}
 .fe-grid-mark{background:#29321b;border:1px solid #53633a;color:var(--accent);border-radius:11px;width:48px;height:48px;display:grid;place-items:center;font-size:27px}
 .fe-agent{border:1px solid #465535;background:#29321b;color:var(--accent);padding:4px 8px;border-radius:20px;font-size:11px}
+.fe-model-button{font-size:11px;min-height:32px;padding:5px 8px}
+.fe-model-dialog{width:min(480px,calc(100% - 24px));max-height:86dvh;overflow:auto;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:11px;padding:17px}
+.fe-model-dialog::backdrop{background:#0b0d09c4}
+.fe-model-dialog header{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.fe-model-dialog h2{font:700 23px var(--heading)}
+.fe-model-dialog p{color:var(--muted);font-size:12px;line-height:1.55}
+.fe-model-form{display:grid;gap:11px;margin-top:14px}
+.fe-model-form label{display:grid;gap:5px;font-size:12px;font-weight:650}
+.fe-model-form input:not([type=checkbox]){width:100%;min-width:0;background:#23261e;color:var(--text);border:1px solid #3c4034;border-radius:6px;padding:9px}
+.fe-model-form .fe-model-check{display:flex;gap:6px;align-items:center}
+.fe-model-status:not(:empty){margin-top:12px}
 .fe-options,.fe-review{display:grid;gap:13px;padding:14px}
 .fe-styles{display:grid;gap:5px}
 .fe-styles button{display:flex;align-items:center;gap:9px;min-height:45px;padding:7px 9px;border-radius:6px;border:1px solid #373c30;background:#22261d;color:var(--text);text-align:left}

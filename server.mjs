@@ -11,6 +11,7 @@ const files = new Map([
   ['/redesign-studio.css', ['redesign-studio.css', 'text/css; charset=utf-8']],
   ['/redesign-studio.js', ['redesign-studio.js', 'text/javascript; charset=utf-8']],
   ['/folder-editor.js', ['folder-editor.js', 'text/javascript; charset=utf-8']],
+  ['/model-settings.js', ['model-settings.js', 'text/javascript; charset=utf-8']],
   ['/folder-editor.css', ['folder-editor.css', 'text/css; charset=utf-8']],
   ['/app.js', ['app.js', 'text/javascript; charset=utf-8']],
   ['/taste-profile.js', ['taste-profile.js', 'text/javascript; charset=utf-8']],

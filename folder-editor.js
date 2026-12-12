@@ -39,6 +39,7 @@
   let editorPanel = 'preview';
   let finishMode = true;
   let pendingRun = null;
+  let selectedProvider = 'Codex CLI';
   let previewWidth = 'desktop';
   let compareRun = 0;
   let storage;
@@ -50,6 +51,11 @@
     node.dataset.error = String(error);
   }
   function textFile(path, value) { return { path, text: value }; }
+  const displayProvider = (label) => label === 'Codex CLI' ? 'Codex' : label;
+  function updateModel(settings) {
+    selectedProvider = settings.providers.find((item) => item.id === settings.provider)?.label || 'Codex CLI';
+    updateControls();
+  }
 
   // Keep the large binary contents of inline media in the browser. The agent
   // works with ordinary asset paths, and its proposal is restored before use.
@@ -132,7 +138,7 @@
     root.innerHTML = `
       <div class="fe-studio">
         <div class="intro fe-intro">
-          <div><div class="eyebrow">CODEX WEBSITE EDITOR</div><h1>Website redesign<span>.</span></h1><p>Open your website folder. Choose a direction and let Codex rebuild the design.</p></div>
+          <div><div class="eyebrow">WEBSITE EDITOR</div><h1>Website redesign<span>.</span></h1><p>Open your website folder, choose a design direction, and review the result.</p></div>
           <div class="fe-buttons">
             <input type="file" id="fe-upload" webkitdirectory multiple class="fe-picker-input">
             <input type="file" id="fe-files-upload" multiple class="fe-picker-input" accept=".zip,.html,.htm,.css,.js,.mjs,.ts,.jsx,.tsx,.svg,.json,.txt,.md,.xml,.png,.jpg,.jpeg,.gif,.webp,.avif,.ico,.woff,.woff2,.ttf,.otf,.mp4,.webm,.mp3,.wav">
@@ -149,29 +155,29 @@
             <div class="fe-body">
               <div class="fe-preview">
                 <div class="fe-clear"><div class="fe-grid-mark" aria-hidden="true">▧</div><h3 id="fe-empty-title">Open a website to begin</h3><p id="fe-empty-copy">Drop an HTML file, site files, or a ZIP here. You can also use the example.</p><label class="button primary fe-picker" for="fe-files-upload">Choose files</label></div>
-                <div class="fe-browser" hidden><div class="fe-browser-bar"><select id="fe-entry" aria-label="Page to preview"></select><div class="segmented" role="group" aria-label="Version"><button type="button" data-fe-version="original">Original</button><button type="button" data-fe-version="draft">Draft</button><button type="button" data-fe-version="proposal">Codex</button><button type="button" data-fe-version="compare">Compare</button></div><div class="segmented" role="group" aria-label="Preview width"><button type="button" data-fe-width="desktop" aria-label="Desktop">▱</button><button type="button" data-fe-width="phone" aria-label="Phone">▯</button></div></div>
+                <div class="fe-browser" hidden><div class="fe-browser-bar"><select id="fe-entry" aria-label="Page to preview"></select><div class="segmented" role="group" aria-label="Version"><button type="button" data-fe-version="original">Original</button><button type="button" data-fe-version="draft">Draft</button><button type="button" data-fe-version="proposal">Proposal</button><button type="button" data-fe-version="compare">Compare</button></div><div class="segmented" role="group" aria-label="Preview width"><button type="button" data-fe-width="desktop" aria-label="Desktop">▱</button><button type="button" data-fe-width="phone" aria-label="Phone">▯</button></div></div>
                 <div class="fe-result" hidden><div><strong>Codex redesign ready</strong><small id="fe-result-files"></small></div><div class="fe-buttons"><button type="button" class="button" data-fe-panel="review">Review files</button><button type="button" class="button primary" data-fe="apply">Apply design</button></div></div>
                 <div class="fe-compare-note" hidden><span id="fe-compare-message" role="status"></span><button type="button" class="button" data-fe="retry" hidden>Try a stronger redesign</button></div>
                 <div class="fe-frame-wrap">
-                  <div class="fe-frame-prev" hidden><span class="fe-frame-label">Before Codex</span><iframe title="Before Codex" sandbox="allow-same-origin" referrerpolicy="no-referrer"></iframe></div>
-                  <div class="fe-frame-main"><span class="fe-frame-label" id="fe-frame-label" hidden>Codex proposal</span><iframe title="Website preview" sandbox="allow-same-origin" referrerpolicy="no-referrer"></iframe></div>
+                  <div class="fe-frame-prev" hidden><span class="fe-frame-label">Before redesign</span><iframe title="Before redesign" sandbox="allow-same-origin" referrerpolicy="no-referrer"></iframe></div>
+                  <div class="fe-frame-main"><span class="fe-frame-label" id="fe-frame-label" hidden>Model proposal</span><iframe title="Website preview" sandbox="allow-same-origin" referrerpolicy="no-referrer"></iframe></div>
                 </div></div>
               </div>
               <div class="fe-code" hidden><aside><div class="fe-files" aria-label="Source files"></div><div class="fe-code-actions"><label class="button fe-picker" for="fe-files-upload">Upload files</label><button type="button" class="button" data-fe="add">New file</button></div>
                 <form id="fe-new-file" class="fe-new-file" hidden><label for="fe-new-path">File path</label><input id="fe-new-path" type="text" required maxlength="229" placeholder="about.html"><button class="button" type="submit">Create file</button></form></aside>
                 <div class="fe-edit"><div class="fe-edit-bar"><label id="fe-editor-label" for="fe-editor">Select a source file</label><div class="fe-buttons"><button type="button" class="button" data-fe="save-code">Save code</button><button type="button" class="button primary" data-fe="preview-code">Save &amp; preview</button></div></div>
                 <textarea id="fe-editor" spellcheck="false" autocomplete="off" autocapitalize="off" wrap="off" aria-describedby="fe-editor-help"></textarea><p id="fe-editor-help">Edits are saved to the draft. Ctrl+S opens the updated preview.</p></div></div>
-              <div class="fe-review" hidden><h3>Codex proposal</h3><p id="fe-summary">Run Codex to review its changes here.</p><ul class="fe-changed" hidden></ul><details class="fe-source-review" hidden><summary>Show source changes</summary><select id="fe-review-path" aria-label="Changed file"></select><div class="fe-diff"><div><h4>Before</h4><pre id="fe-before"></pre></div><div><h4>Proposed</h4><pre id="fe-after"></pre></div></div></details><div class="fe-buttons"><button type="button" class="button" data-fe-panel="preview">Back to preview</button><button type="button" class="button primary" data-fe="apply" hidden>Apply proposal</button><button type="button" class="button" data-fe="discard" hidden>Discard</button></div></div>
+              <div class="fe-review" hidden><h3 id="fe-review-title">Model proposal</h3><p id="fe-summary">Run a redesign to review its changes here.</p><ul class="fe-changed" hidden></ul><details class="fe-source-review" hidden><summary>Show source changes</summary><select id="fe-review-path" aria-label="Changed file"></select><div class="fe-diff"><div><h4>Before</h4><pre id="fe-before"></pre></div><div><h4>Proposed</h4><pre id="fe-after"></pre></div></div></details><div class="fe-buttons"><button type="button" class="button" data-fe-panel="preview">Back to preview</button><button type="button" class="button primary" data-fe="apply" hidden>Apply proposal</button><button type="button" class="button" data-fe="discard" hidden>Discard</button></div></div>
             </div>
             <footer class="fe-footer"><button type="button" class="button" data-fe="restore" disabled>Undo Codex changes</button><button type="button" class="button" data-fe="export" disabled>Export website ZIP ↓</button></footer>
           </section>
           <aside class="panel fe-inspector" aria-label="Codex design direction">
-            <header class="fe-toolbar"><div><h2>Design direction</h2><p>Pin the style before Codex runs.</p></div><span class="fe-agent">Codex</span></header>
+            <header class="fe-toolbar"><div><h2>Design direction</h2><p id="fe-provider">Codex CLI</p></div><button type="button" class="button fe-model-button" data-fe="model-settings">Model connection</button></header>
             <div class="fe-options"><div class="fe-styles"></div><label class="fe-range" for="fe-strength"><span>Redesign intensity <output id="fe-value">80%</output></span><input id="fe-strength" type="range" min="0" max="100" value="80"><span class="fe-scale"><small>Refine</small><small>Rebuild</small></span></label>
-              <label for="fe-goal">What should Codex keep or change?</label><textarea id="fe-goal" maxlength="1800" rows="4" placeholder="Keep the booking form and make the services easier to find."></textarea>
+              <label for="fe-goal">What should the model keep or change?</label><textarea id="fe-goal" maxlength="1800" rows="4" placeholder="Keep the booking form and make the services easier to find."></textarea>
               <label for="fe-finish" class="fe-finish"><input id="fe-finish" type="checkbox" checked><span><b>Second design pass</b><small>Review the first draft for polish and usability, then refine it. Takes longer.</small></span></label>
               <button type="button" class="button primary fe-run" data-fe="run" disabled>Redesign with Codex ↗</button>
-              <p class="fe-muted">Running Codex sends the included web source to your signed-in Codex account. Uploaded scripts stay inactive in the preview.</p>
+              <p class="fe-muted" id="fe-provider-notice"></p>
             </div>
           </aside>
         </div>
@@ -241,6 +247,7 @@
     };
     refresh();
     restoreState();
+    WebStylerModels.load().then(updateModel).catch(() => {});
   }
 
   function updateCode(showPreview, announce = false) {
@@ -566,7 +573,10 @@
       button.disabled = ['proposal', 'compare'].includes(button.dataset.feVersion) && !proposal?.files.length;
     }
     $('[data-fe="run"]').disabled = !entry || working;
-    $('[data-fe="run"]').textContent = working ? 'Codex is redesigning…' : 'Redesign with Codex ↗';
+    const activeLabel = displayProvider(working && pendingRun?.providerLabel ? pendingRun.providerLabel : selectedProvider);
+    $('[data-fe="run"]').textContent = working ? activeLabel + ' is redesigning…' : 'Redesign with ' + activeLabel + ' ↗';
+    $('#fe-provider').textContent = selectedProvider;
+    $('#fe-provider-notice').textContent = 'A redesign shares the editable source with ' + displayProvider(selectedProvider) + '. Imported scripts stay inactive in the preview.';
     $('[data-fe="export"]').disabled = !entry;
     $('[data-fe="restore"]').disabled = !prior || working;
     const hasSource = typeof files.get(selected)?.text === 'string';
@@ -605,12 +615,15 @@
   }
   function renderReview() {
     if (proposal && !proposal.files.some((edit) => edit.path === reviewPath)) reviewPath = proposal.files[0]?.path ?? '';
-    $('#fe-summary').textContent = proposal?.summary ?? 'Run Codex to review its changes here.';
+    const label = displayProvider(proposal?.providerLabel || 'Codex CLI');
+    $('#fe-review-title').textContent = proposal ? label + ' proposal' : 'Model proposal';
+    $('#fe-frame-label').textContent = label + ' proposal';
+    $('#fe-summary').textContent = proposal?.summary ?? 'Run a redesign to review its changes here.';
     const edited = proposal?.files.find((file) => file.path === reviewPath);
     $('#fe-review-path').replaceChildren(...(proposal?.files ?? []).map((file) => new Option(file.path, file.path)));
     $('#fe-review-path').value = reviewPath;
     $('.fe-result').hidden = !edited;
-    $('.fe-result strong').textContent = proposal?.qualityPass === 'preview' ? 'First Codex draft · review in progress' : 'Codex redesign ready';
+    $('.fe-result strong').textContent = proposal?.qualityPass === 'preview' ? 'First ' + label + ' draft · review in progress' : label + ' redesign ready';
     $('#fe-result-files').textContent = edited ? proposal.files.length + (proposal.files.length === 1 ? ' file changed' : ' files changed') : '';
     const changed = $('.fe-changed');
     changed.hidden = !edited;
@@ -634,7 +647,7 @@
     const withReview = finishMode;
     const runId = crypto.randomUUID();
     updateControls();
-    note('Submitting the website to Codex…');
+    note('Submitting the website to ' + displayProvider(selectedProvider) + '…');
     try {
       const session = await fetch('/api/editor-session', { signal: AbortSignal.timeout(10000) }).then((res) => res.json());
       const { source, media } = prepareSource(runId);
@@ -651,7 +664,7 @@
       const payload = JSON.stringify({ entry: runEntry, style, intensity: directionForRun, goal, finish: withReview,
         files: source, assets: [...media.keys(), ...[...files.keys()].filter((path) => !sourceNames.has(path))] });
       if (new Blob([payload]).size > 900000) throw new Error('The editable code is too large to submit. Open a smaller website folder.');
-      const run = { id: runId, withReview, started: Date.now(), invalidated: false };
+      const run = { id: runId, withReview, started: Date.now(), invalidated: false, providerLabel: selectedProvider };
       pendingRun = run;
       saveState();
       const response = await fetch('/api/redesign', {
@@ -661,6 +674,8 @@
       });
       const acknowledgement = await response.json();
       if (!response.ok || acknowledgement.runId !== runId) throw new Error(acknowledgement.error || 'WebStyler did not accept the redesign.');
+      run.providerLabel = acknowledgement.providerLabel || run.providerLabel;
+      saveState();
       await monitorRun(run, session.token, media);
     } catch (error) {
       if (pendingRun && error.name === 'TimeoutError') {
@@ -712,8 +727,9 @@
           version = proposal.files.length ? 'compare' : 'draft';
           const extra = proposal.qualityPass === 'reviewed' ? ' The second design pass is complete.' :
             proposal.qualityPass === 'skipped' ? ' The first draft is ready; the second pass did not finish.' : '';
-          note(proposal.files.length ? 'Codex proposed changes to ' + proposal.files.length + ' files.' + extra :
-            'Codex returned no changes. Try a higher intensity or describe what should look different.', !proposal.files.length);
+          const label = displayProvider(proposal.providerLabel || run.providerLabel || 'Codex CLI');
+          note(proposal.files.length ? label + ' proposed changes to ' + proposal.files.length + (proposal.files.length === 1 ? ' file.' : ' files.') + extra :
+            label + ' returned no changes. Try a higher intensity or describe what should look different.', !proposal.files.length);
           refresh();
           return;
         }
@@ -725,8 +741,9 @@
           refresh();
         }
         const seconds = Math.floor((Date.now() - run.started) / 1000);
-        const message = status.phase === 'review' ? 'Pass 2 of 2 · First draft ready. Codex is refining it.' :
-          run.withReview ? 'Pass 1 of 2 · Codex is creating the design.' : 'Codex is creating the design.';
+        const label = displayProvider(status.providerLabel || run.providerLabel || 'Codex CLI');
+        const message = status.phase === 'review' ? 'Pass 2 of 2 · First draft ready. ' + label + ' is refining it.' :
+          (run.withReview ? 'Pass 1 of 2 · ' : '') + label + ' is creating the design.';
         note(message + ' ' + seconds + ' s elapsed.');
         await new Promise((resolve) => setTimeout(resolve, 3000));
       }
@@ -798,6 +815,7 @@
       try { await loadExample(); } catch (error) { note(error.message, true); }
     }
     if (action === 'run') await runCodex();
+    if (action === 'model-settings') await WebStylerModels.open((settings) => { updateModel(settings); note('Model connection saved: ' + selectedProvider + '.'); });
     if (action === 'retry') await runCodex(true);
     if (action === 'add') { $('#fe-new-file').hidden = false; $('#fe-new-path').focus(); }
     if (action === 'save-code') updateCode(false, true);

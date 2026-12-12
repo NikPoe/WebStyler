@@ -24,6 +24,14 @@ Use **Save & preview** or **Ctrl+S** in **Code** to open the saved draft. **New 
 
 Base64 images and fonts embedded in source stay in the browser. Codex receives temporary filenames for them, and the editor restores the original media when displaying or exporting its proposal.
 
+### Model connection
+
+The Website Editor supports Codex CLI, Ollama, OpenAI API and Anthropic API through the same redesign flow. Open **Model connection**, choose a provider, and enter a model name. **Save and test** checks the selected provider and lists visible models without sending source files. For Ollama, start the local server and install a model first. The selected model must support structured JSON output. Cloud providers require their own API key.
+
+Connection settings and keys entered in the editor apply to the current local server session. To keep defaults across restarts, copy `.env.example` to `.env` and fill in the values you need. The server also reads an existing `backend/.env` from the backend branch when present. Startup environment variables take precedence. Hosted endpoints use the official provider URLs by default; only trusted endpoints should be configured using `OPENAI_BASE_URL` or `ANTHROPIC_BASE_URL`.
+
+The provider options and connection workflow were adapted from `origin/test-backend` at commit `2a6783b`. This server handles the requests on port 8080.
+
 ## Redesign Studio
 
 Open `/#redesign` to edit the Forma Studio starter. Add, reorder, hide, or remove sections, edit the navigation and page copy, change section layouts, and replace section images. The Design tab controls palette overrides, typography, spacing and corners. Edits are saved in the current browser and undoable during the session. Use Original and Draft to compare the starter and your current page.
