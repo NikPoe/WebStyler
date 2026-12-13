@@ -8,8 +8,6 @@ const files = new Map([
   ['/', ['index.html', 'text/html; charset=utf-8']],
   ['/index.html', ['index.html', 'text/html; charset=utf-8']],
   ['/style.css', ['style.css', 'text/css; charset=utf-8']],
-  ['/redesign-studio.css', ['redesign-studio.css', 'text/css; charset=utf-8']],
-  ['/redesign-studio.js', ['redesign-studio.js', 'text/javascript; charset=utf-8']],
   ['/folder-editor.js', ['folder-editor.js', 'text/javascript; charset=utf-8']],
   ['/model-settings.js', ['model-settings.js', 'text/javascript; charset=utf-8']],
   ['/site-audit.js', ['site-audit.js', 'text/javascript; charset=utf-8']],
@@ -17,7 +15,6 @@ const files = new Map([
   ['/zip-writer.js', ['zip-writer.js', 'text/javascript; charset=utf-8']],
   ['/folder-editor.css', ['folder-editor.css', 'text/css; charset=utf-8']],
   ['/app.js', ['app.js', 'text/javascript; charset=utf-8']],
-  ['/taste-profile.js', ['taste-profile.js', 'text/javascript; charset=utf-8']],
   ['/residence.webp', ['residence.webp', 'image/webp']]
 ]);
 

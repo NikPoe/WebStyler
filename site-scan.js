@@ -7,6 +7,7 @@
   const maxBytes = 40 * 1024 * 1024;
   let root = null;
   let view = 'ratings';
+  let mode = 'scanner';
   let state = null;
   let filter = 'all';
   let fixing = false;
@@ -41,10 +42,10 @@
       '</b><small>' + result.stats.pages + (result.stats.pages === 1 ? ' page' : ' pages') + ' · ' + result.stats.images +
       (result.stats.images === 1 ? ' image · ' : ' images · ') + Math.round(result.stats.bytes / 1024) + ' KB of code</small></span></div><div class="scan-counts"><span><b>' +
       counts.high + '</b>High</span><span><b>' + counts.medium + '</b>Medium</span><span><b>' + counts.low + '</b>Low</span></div></div>' +
-      '<div class="scan-grid">' + result.ratings.map((rating) => '<article class="scan-card" data-tone="' + scoreTone(rating.score) +
-        '"><header><h3>' + esc(rating.label) + '</h3><span class="scan-grade">' + rating.grade + ' · ' + rating.score + '</span></header>' +
+      '<div class="scan-ratings">' + result.ratings.map((rating) => '<article class="scan-rating" data-tone="' + scoreTone(rating.score) +
+        '"><h3>' + esc(rating.label) + '</h3><p class="scan-rating-score"><b>' + rating.grade + '</b>' + rating.score + '<small>/100</small></p>' +
         '<div class="scan-meter" data-tone="' + scoreTone(rating.score) + '" role="img" aria-label="' + rating.score + ' out of 100"><i style="width:' +
-        rating.score + '%"></i></div><p>' + esc(rating.note) + (rating.count ? ' ' + rating.count + (rating.count === 1 ? ' issue.' : ' issues.') : ' No issues found.') +
+        rating.score + '%"></i></div><p class="scan-rating-note">' + esc(rating.note) + (rating.count ? ' ' + rating.count + (rating.count === 1 ? ' issue.' : ' issues.') : ' No issues found.') +
         '</p></article>').join('') + '</div>';
   }
 
@@ -88,8 +89,11 @@
       '<label class="button fe-picker" for="scan-files">Upload files</label><button type="button" class="button" data-act="example">Load example</button></div></section>' :
       '<div class="scan-tabs segmented" role="group" aria-label="Scanner view">' + tabs + '</div>' + '<div class="scan-view">' +
       (view === 'bugs' ? renderFindings(result) : renderRatings(result)) + (view === 'bugs' ? renderFix(result) : '') + '</div>';
-    root.innerHTML = '<div class="scan-page"><div class="intro"><div><div class="eyebrow">LOCAL WEBSITE CHECK</div><h1>Website scanner<span>.</span></h1>' +
-      '<p>Open a folder and get a rating in seven areas, a list of real bugs, and a reviewable fix.</p></div><div class="fe-buttons">' +
+    const intro = mode === 'bugs'
+      ? ['BUG FINDER', 'Bugs and fixes', 'Open a folder, read every finding and send the list to the coding backend for a reviewable patch.']
+      : ['LOCAL WEBSITE CHECK', 'Website scanner', 'Open a folder and get a rating in seven areas, a list of real bugs, and a reviewable fix.'];
+    root.innerHTML = '<div class="scan-page"><div class="intro"><div><div class="eyebrow">' + intro[0] + '</div><h1>' + intro[1] + '<span>.</span></h1>' +
+      '<p>' + intro[2] + '</p></div><div class="fe-buttons">' +
       '<input type="file" id="scan-folder" webkitdirectory multiple class="fe-picker-input"><input type="file" id="scan-files" multiple class="fe-picker-input" accept="' +
       '.html,.htm,.css,.js,.mjs,.ts,.jsx,.tsx,.svg,.json,.txt,.md,.xml,.png,.jpg,.jpeg,.gif,.webp,.avif,.ico,.woff,.woff2,.ttf,.otf,.mp4,.webm,.mp3,.wav">' +
       '<label class="button fe-picker" for="scan-folder">Open folder</label><label class="button fe-picker" for="scan-files">Upload files</label>' +
@@ -156,7 +160,7 @@
       state.result = WebStylerAudit.audit({ files: state.files, assets: state.assets });
       fixed = null;
       filter = 'all';
-      view = state.result.findings.length ? 'bugs' : 'ratings';
+      view = mode === 'bugs' ? 'bugs' : 'ratings';
       showStatus(state.result.findings.length ? 'Scan ready: ' + state.result.findings.length + ' findings. Grade ' + state.result.grade + '.' :
         'Scan ready: no problems found. Grade ' + state.result.grade + '.', false);
       render();
@@ -175,7 +179,7 @@
       assets: [...raw.keys()]
     };
     state.result = WebStylerAudit.audit({ files: state.files, assets: state.assets });
-    view = 'ratings'; filter = 'all'; fixed = null;
+    view = mode === 'bugs' ? 'bugs' : 'ratings'; filter = 'all'; fixed = null;
     showStatus('Example loaded. It has real problems so you can see the ratings and the fix.', false);
     render();
   }
@@ -204,7 +208,7 @@
       const deadline = Date.now() + 525000;
       let outages = 0;
       while (Date.now() < deadline) {
-        await new Promise((resolve) => setTimeout(resolve, 2500));
+        await new Promise((resolve) => setTimeout(resolve, 2000));
         let progress;
         try {
           progress = await fetch('/api/redesign-progress', { headers: { 'X-WebStyler-Session': session.token, 'X-WebStyler-Run': runId }, signal: AbortSignal.timeout(9000) });
@@ -243,6 +247,7 @@
   function mount(node, options = {}) {
     root = node;
     root.innerHTML = '';
+    mode = options.tab === 'bugs' ? 'bugs' : 'scanner';
     view = options.tab === 'bugs' ? 'bugs' : 'ratings';
     render();
     loadProvider();

@@ -74,12 +74,17 @@ export async function testClaudeCode() {
 }
 
 // It returns the same shape as the other providers: { summary, files }.
-export async function askClaudeCode(prompt, model) {
+// The flags strip the shell, MCP servers, skills, browser bridge and session
+// files, so startup is short and the model can only answer with the text.
+// Do not add --json-schema here: the CLI waits when the user is signed out.
+export async function askClaudeCode(prompt, model, effort = 'medium') {
   const chosen = modelName.test(model ?? '') ? model : 'sonnet';
+  const level = ['low', 'medium', 'high', 'max'].includes(effort) ? effort : 'medium';
   const instruction = 'Follow the request on standard input. Reply with one JSON object only, in the form ' +
     '{"summary": string, "files": [{"path": string, "content": string}]}. Do not use tools. Do not add other text.';
-  const result = await run(['-p', instruction, '--output-format', 'json', '--model', chosen, '--permission-mode', 'dontAsk'],
-    { input: prompt, timeout: 240000 });
+  const result = await run(['-p', instruction, '--output-format', 'json', '--model', chosen, '--permission-mode', 'dontAsk',
+    '--tools', '', '--strict-mcp-config', '--no-chrome', '--no-session-persistence', '--disable-slash-commands',
+    '--effort', level], { input: prompt, timeout: 240000 });
   const envelope = readJson(result.stdout);
   const output = {
     ...result,
@@ -87,7 +92,7 @@ export async function askClaudeCode(prompt, model) {
     isError: Boolean(result.error || envelope?.is_error)
   };
   if (output.isError) throw failure(output, 'Claude Code could not complete the proposal. Check the installation and the selected model.');
-  const proposal = envelope?.structured_output ?? readJson(output.text);
+  const proposal = readJson(output.text);
   if (!proposal) throw new Error('Claude Code did not return a valid redesign. Check the selected model, then try again.');
   return proposal;
 }

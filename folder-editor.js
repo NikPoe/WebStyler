@@ -37,7 +37,7 @@
   let timer;
   let viewURLs = [];
   let editorPanel = 'preview';
-  let finishMode = true;
+  let finishMode = false;
   let pendingRun = null;
   let selectedProvider = 'Claude Code';
   let previewWidth = 'desktop';
@@ -132,11 +132,11 @@
         $('#fe-goal').value = saved.goal || '';
         $('#fe-strength').value = direction;
         $('#fe-value').value = direction + '%';
-        finishMode = saved.finishMode !== false;
+        finishMode = saved.finishMode === true;
         $('#fe-finish').checked = finishMode;
         if (saved.tune) applyTune(saved.tune);
         refresh();
-        note(interruptedReview ? 'The first draft was restored. The second pass is no longer connected after reload.' :
+        note(interruptedReview ? 'The first draft was restored. The polish pass is no longer connected after reload.' :
           proposal?.files.length ? 'Saved proposal restored.' : 'Saved website draft restored.');
       }
     } catch { $('#fe-storage').textContent = 'Browser storage is unavailable. Export a ZIP to keep the draft.'; }
@@ -165,7 +165,7 @@
               <div class="segmented" role="group" aria-label="Editor tab"><button type="button" data-fe-panel="preview">Preview</button><button type="button" data-fe-panel="code">Code</button><button type="button" data-fe-panel="review">Review</button></div></header>
             <div class="fe-body">
               <div class="fe-preview">
-                <div class="fe-clear"><div class="fe-grid-mark" aria-hidden="true">▧</div><h3 id="fe-empty-title">Open a website to begin</h3><p id="fe-empty-copy">Drop an HTML file, site files, or a ZIP here. You can also use the example.</p><label class="button primary fe-picker" for="fe-files-upload">Choose files</label></div>
+                <div class="fe-clear"><div class="fe-grid-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h7l2 2h9v12H3z"/><path d="M3 11h18"/></svg></div><h3 id="fe-empty-title">Open a website to begin</h3><p id="fe-empty-copy">Drop an HTML file, site files, or a ZIP here. You can also use the example.</p><label class="button primary fe-picker" for="fe-files-upload">Choose files</label></div>
                 <div class="fe-browser" hidden><div class="fe-browser-bar"><select id="fe-entry" aria-label="Page to preview"></select><div class="segmented" role="group" aria-label="Version"><button type="button" data-fe-version="original">Original</button><button type="button" data-fe-version="draft">Draft</button><button type="button" data-fe-version="proposal">Proposal</button><button type="button" data-fe-version="compare">Compare</button></div><div class="segmented" role="group" aria-label="Preview width"><button type="button" data-fe-width="desktop" aria-label="Desktop">▱</button><button type="button" data-fe-width="phone" aria-label="Phone">▯</button></div></div>
                 <div class="fe-result" hidden><div><strong>Redesign ready</strong><small id="fe-result-files"></small></div><div class="fe-buttons"><button type="button" class="button" data-fe-panel="review">Review files</button><button type="button" class="button primary" data-fe="apply">Apply design</button></div></div>
                 <div class="fe-compare-note" hidden><span id="fe-compare-message" role="status"></span><button type="button" class="button" data-fe="retry" hidden>Try a stronger redesign</button></div>
@@ -192,7 +192,7 @@
                 <label class="fe-wide">Corner radius <span class="fe-range"><output id="fe-radius-value">0 px</output></span><input id="fe-radius" type="range" min="0" max="28" value="0"></label>
               </div>
               <label for="fe-goal">What should the model keep or change?</label><textarea id="fe-goal" maxlength="1800" rows="4" placeholder="Keep the booking form and make the services easier to find."></textarea>
-              <label for="fe-finish" class="fe-finish"><input id="fe-finish" type="checkbox" checked><span><b>Second design pass</b><small>Review the first draft for polish and usability, then refine it. Takes longer.</small></span></label>
+              <label for="fe-finish" class="fe-finish"><input id="fe-finish" type="checkbox"><span><b>Polish pass</b><small>A second model call reviews and refines the draft. Better finish, but slower.</small></span></label>
               <button type="button" class="button primary fe-run" data-fe="run" disabled>Redesign with Claude Code ↗</button>
               <p class="fe-muted" id="fe-provider-notice"></p>
             </div>
@@ -637,7 +637,7 @@
   }
   function renderReview() {
     if (proposal && !proposal.files.some((edit) => edit.path === reviewPath)) reviewPath = proposal.files[0]?.path ?? '';
-    const label = displayProvider(proposal?.providerLabel || 'Codex CLI');
+    const label = displayProvider(proposal?.providerLabel || 'Claude Code');
     $('#fe-review-title').textContent = proposal ? label + ' proposal' : 'Model proposal';
     $('#fe-frame-label').textContent = label + ' proposal';
     $('#fe-summary').textContent = proposal?.summary ?? 'Run a redesign to review its changes here.';
@@ -662,7 +662,7 @@
     for (const button of root.querySelectorAll('[data-fe="apply"]')) button.hidden = !edited || proposal?.qualityPass === 'preview';
     $('[data-fe="discard"]').hidden = !proposal || proposal.qualityPass === 'preview';
   }
-  async function runCodex(stronger = false) {
+  async function runRedesign(stronger = false) {
     if (!entry || working) return;
     working = true;
     const runEntry = entry;
@@ -729,19 +729,19 @@
         } catch {
           outages++;
           if (outages >= 3) throw new Error('Lost contact with the local WebStyler server. Reload to reconnect to this redesign.');
-          await new Promise((resolve) => setTimeout(resolve, 3000));
+          await new Promise((resolve) => setTimeout(resolve, 2000));
           continue;
         }
         outages = 0;
         const status = await response.json();
         if (!response.ok || status.phase === 'failed') {
           pendingRun = null;
-          throw new Error(status.error || 'Codex could not complete this redesign.');
+          throw new Error(status.error || 'The coding backend could not complete this redesign.');
         }
         if (status.phase === 'finished') {
           pendingRun = null;
           if (run.invalidated) {
-            note('Your code edits were saved while Codex was running. Start a new redesign to use those edits.');
+            note('Your code edits were saved while the backend was running. Start a new redesign to use those edits.');
             return;
           }
           proposal = restoreEmbedded(status.result, run.id, media);
@@ -749,8 +749,8 @@
           if (editorPanel !== 'code') editorPanel = proposal.files.length ? 'preview' : 'review';
           version = proposal.files.length ? 'compare' : 'draft';
           const extra = proposal.qualityPass === 'reviewed' ? ' The second design pass is complete.' :
-            proposal.qualityPass === 'skipped' ? ' The first draft is ready; the second pass did not finish.' : '';
-          const label = displayProvider(proposal.providerLabel || run.providerLabel || 'Codex CLI');
+            proposal.qualityPass === 'skipped' ? ' The first draft is ready; the polish pass did not finish.' : '';
+          const label = displayProvider(proposal.providerLabel || run.providerLabel || 'Claude Code');
           note(proposal.files.length ? label + ' proposed changes to ' + proposal.files.length + (proposal.files.length === 1 ? ' file.' : ' files.') + extra :
             label + ' returned no changes. Try a higher intensity or describe what should look different.', !proposal.files.length);
           refresh();
@@ -764,14 +764,14 @@
           refresh();
         }
         const seconds = Math.floor((Date.now() - run.started) / 1000);
-        const label = displayProvider(status.providerLabel || run.providerLabel || 'Codex CLI');
+        const label = displayProvider(status.providerLabel || run.providerLabel || 'Claude Code');
         const message = status.phase === 'review' ? 'Pass 2 of 2 · First draft ready. ' + label + ' is refining it.' :
           (run.withReview ? 'Pass 1 of 2 · ' : '') + label + ' is creating the design.';
         note(message + ' ' + seconds + ' s elapsed.');
-        await new Promise((resolve) => setTimeout(resolve, 3000));
+        await new Promise((resolve) => setTimeout(resolve, 2000));
       }
       pendingRun = null;
-      throw new Error('The redesign did not finish in time. Try again with the second pass turned off.');
+      throw new Error('The redesign did not finish in time. Try a smaller folder or turn the polish pass off.');
     } catch (error) {
       if (!pendingRun && proposal?.qualityPass === 'preview') { proposal.qualityPass = 'skipped'; renderReview(); }
       note(error.message, true);
@@ -804,9 +804,9 @@
     if (action === 'example' && !working && (!entry || confirm('Replace the currently open draft with the example?'))) {
       try { await loadExample(); } catch (error) { note(error.message, true); }
     }
-    if (action === 'run') await runCodex();
+    if (action === 'run') await runRedesign();
     if (action === 'model-settings') await WebStylerModels.open((settings) => { updateModel(settings); note('Model connection saved: ' + selectedProvider + '.'); });
-    if (action === 'retry') await runCodex(true);
+    if (action === 'retry') await runRedesign(true);
     if (action === 'add') { $('#fe-new-file').hidden = false; $('#fe-new-path').focus(); }
     if (action === 'save-code') updateCode(false, true);
     if (action === 'preview-code') updateCode(true);
@@ -814,10 +814,10 @@
     if (action === 'apply' && proposal && proposal.qualityPass !== 'preview') {
       prior = new Map([...files].map(([key, value]) => [key, { ...value }]));
       for (const file of proposal.files) files.set(file.path, textFile(file.path, file.content));
-      proposal = null; version = 'draft'; editorPanel = 'preview'; refresh(); note('Codex proposal applied to the open draft.');
+      proposal = null; version = 'draft'; editorPanel = 'preview'; refresh(); note('Proposal applied to the open draft.');
     }
     if (action === 'restore' && prior) {
-      files = prior; prior = null; proposal = null; version = 'draft'; refresh(); note('Pre-Codex draft restored.');
+      files = prior; prior = null; proposal = null; version = 'draft'; refresh(); note('Earlier draft restored.');
     }
     if (action === 'export') {
       try { await exportZip(); note('Website ZIP exported.'); } catch { note('Could not export the website.', true); }
