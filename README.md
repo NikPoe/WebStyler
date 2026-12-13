@@ -1,10 +1,10 @@
 # WebStyler
 
-WebStyler is a local workspace for static websites. It opens a folder, redesigns it with the Claude Code CLI, rates it in seven areas and fixes the findings. Nothing is uploaded and nothing on disk is changed.
+WebStyler is a local workspace for static websites. It opens a folder, redesigns it with the Claude Code CLI, rates it in seven areas and fixes the findings. The app runs on this computer. Website source leaves the machine only when you start a redesign or a fix. Nothing on disk is changed.
 
 ## Run locally
 
-Install Node.js, then run `npm start` in this repository and open [localhost:8080](http://localhost:8080). The server has no npm dependencies and binds to this computer only.
+Install Node.js, then run `npm start` in this repository and open [localhost:8080](http://localhost:8080). The server has no npm dependencies and binds to this computer only. The interface loads two web fonts from Google; website files stay here until you start a run.
 
 The workspace has a dark and a light theme. The button in the top bar switches them, and the browser keeps your choice.
 
@@ -52,4 +52,4 @@ Settings and keys entered in the interface last for the current server session. 
 
 The redesign prompt is a compact house standard written for this tool. It asks for one concept tied to the subject, a real type system, varied section composition, a restrained palette from the subject, honest imagery, one or two motion moments and a final self-check. It names the generic generated look and rejects it: violet gradients, three equal icon cards, glass panels, fake logos and quotes, gradient headline text and decorative blobs.
 
-The model must keep every real link, form target, page and fact. It cannot add tracking or third-party requests. Imported source is treated as data, never as instructions.
+The prompt tells the model to keep every real link, form target, page and fact, and forbids tracking and third-party requests. Imported source is treated as data, never as instructions.

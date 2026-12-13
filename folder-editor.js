@@ -35,6 +35,7 @@
   let version = 'draft';
   let reviewPath = '';
   let timer;
+  let saveTimer;
   let viewURLs = [];
   let editorPanel = 'preview';
   let finishMode = false;
@@ -112,9 +113,14 @@
     const tx = storage.transaction('projects', 'readwrite');
     tx.onerror = () => { $('#fe-storage').textContent = 'Browser storage is full. Export a ZIP to keep the draft.'; };
     tx.objectStore('projects').put({
-      files, originalFiles, project, entry, selected, style, direction, proposal, prior, version, previewWidth, finishMode, pendingRun, tune,
+      files, originalFiles, project, entry, selected, style, direction, proposal, prior, version, previewWidth, finishMode, finishVersion: 2, pendingRun, tune,
       goal: $('#fe-goal').value
     }, 'latest');
+  }
+  // Sliders and the goal field change quickly. Save once the pointer rests.
+  function scheduleSave() {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(saveState, 250);
   }
   async function restoreState() {
     try {
@@ -132,7 +138,8 @@
         $('#fe-goal').value = saved.goal || '';
         $('#fe-strength').value = direction;
         $('#fe-value').value = direction + '%';
-        finishMode = saved.finishMode === true;
+        // Drafts saved before the new default keep the old two-call mode.
+        finishMode = saved.finishVersion === 2 && saved.finishMode === true;
         $('#fe-finish').checked = finishMode;
         if (saved.tune) applyTune(saved.tune);
         refresh();
@@ -232,17 +239,17 @@
     $('#fe-strength').oninput = (event) => {
       direction = Number(event.target.value);
       $('#fe-value').value = direction + '%';
-      saveState();
+      scheduleSave();
     };
-    $('#fe-goal').oninput = saveState;
+    $('#fe-goal').oninput = scheduleSave;
     $('#fe-entry').onchange = (event) => { entry = event.target.value; renderPreview(); saveState(); };
     $('#fe-review-path').onchange = (event) => { reviewPath = event.target.value; renderReview(); };
     $('#fe-finish').onchange = (event) => { finishMode = event.target.checked; saveState(); };
-    $('#fe-accent').oninput = (event) => { tune.accent = event.target.value; tune.accentOn = true; $('#fe-accent-on').checked = true; saveState(); };
-    $('#fe-accent-on').onchange = (event) => { tune.accentOn = event.target.checked; saveState(); };
-    $('#fe-motion').onchange = (event) => { tune.motion = event.target.value; saveState(); };
-    $('#fe-type').onchange = (event) => { tune.type = event.target.value; saveState(); };
-    $('#fe-radius').oninput = (event) => { tune.radius = Number(event.target.value); $('#fe-radius-value').value = tune.radius + ' px'; saveState(); };
+    $('#fe-accent').oninput = (event) => { tune.accent = event.target.value; tune.accentOn = true; $('#fe-accent-on').checked = true; scheduleSave(); };
+    $('#fe-accent-on').onchange = (event) => { tune.accentOn = event.target.checked; scheduleSave(); };
+    $('#fe-motion').onchange = (event) => { tune.motion = event.target.value; scheduleSave(); };
+    $('#fe-type').onchange = (event) => { tune.type = event.target.value; scheduleSave(); };
+    $('#fe-radius').oninput = (event) => { tune.radius = Number(event.target.value); $('#fe-radius-value').value = tune.radius + ' px'; scheduleSave(); };
     $('#fe-editor').oninput = () => updateCode(false);
     $('#fe-editor').onkeydown = (event) => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
@@ -748,7 +755,7 @@
           $('.fe-source-review').open = false;
           if (editorPanel !== 'code') editorPanel = proposal.files.length ? 'preview' : 'review';
           version = proposal.files.length ? 'compare' : 'draft';
-          const extra = proposal.qualityPass === 'reviewed' ? ' The second design pass is complete.' :
+          const extra = proposal.qualityPass === 'reviewed' ? ' The polish pass is complete.' :
             proposal.qualityPass === 'skipped' ? ' The first draft is ready; the polish pass did not finish.' : '';
           const label = displayProvider(proposal.providerLabel || run.providerLabel || 'Claude Code');
           note(proposal.files.length ? label + ' proposed changes to ' + proposal.files.length + (proposal.files.length === 1 ? ' file.' : ' files.') + extra :

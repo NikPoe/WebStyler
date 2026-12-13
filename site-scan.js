@@ -3,6 +3,11 @@
 (() => {
   const textFile = /\.(?:html?|css|js|mjs|jsx|tsx|ts|svg|txt|md|json|xml)$/i;
   const publicFile = /\.(?:html?|css|js|mjs|jsx|tsx|ts|svg|txt|md|json|xml|png|jpe?g|gif|webp|avif|ico|woff2?|ttf|otf|mp4|webm|mp3|wav)$/i;
+  const fixable = /\.(?:html?|css|js|mjs|jsx|tsx|ts|svg)$/i;
+  const protectedPart = (part) => part.startsWith('.') || ['node_modules', 'vendor', 'dist', '__macosx'].includes(part.toLowerCase()) ||
+    /^(?:credentials|secrets?)(?:\.|$)|^package-lock\.json$/i.test(part);
+  const cleanPath = (path) => typeof path === 'string' && path.length < 230 && !/[\\:?#\u0000-\u001f]/.test(path) &&
+    path.split('/').every((part) => part && !protectedPart(part));
   const maxFiles = 450;
   const maxBytes = 40 * 1024 * 1024;
   let root = null;
@@ -141,7 +146,7 @@
       let bytes = 0;
       for (const file of list) {
         const path = kind === 'folder' ? (file.webkitRelativePath.split('/').slice(1).join('/') || file.name) : file.name;
-        if (!publicFile.test(path)) continue;
+        if (!cleanPath(path) || !publicFile.test(path)) continue;
         if (raw.size >= maxFiles) throw new Error('Choose a folder with at most ' + maxFiles + ' files.');
         bytes += file.size;
         if (bytes > maxBytes) throw new Error('Choose a folder under 40 MB.');
@@ -168,6 +173,7 @@
   }
 
   async function loadExample() {
+    if (fixing) { showStatus('Wait for the current fix before you load the example.', true); return; }
     const raw = new Map([
       ['index.html', { path: 'index.html', text: '<!doctype html><html><head><meta charset="utf-8"><title>Studio</title><link rel="stylesheet" href="style.css"><script src="app.js"></script></head><body><header><a href="index.html">Studio</a><nav><a href="#work">Work</a><a href="contact.html">Contact</a></nav></header><main><section><p>ARCHITECTURE</p><h2>We build calm spaces</h2><p>Lorem ipsum dolor sit amet, consectetur adipiscing elit.</p><img src="hero.jpg"><a href="#">Read more</a></section><section id="work"><h4>Selected work</h4><p>Some of our recent houses.</p><button>Send</button><div id="card"></div><div id="card"></div></section><div style="color:red">New</div><div style="margin-top:8px">Info</div><div style="padding:8px">Notes</div><div style="border:1px solid red">Box</div><div style="font-size:12px">Small</div><div style="background:#eee">Panel</div><center>More</center></main><footer><a href="missing.html">Imprint</a></footer></body></html>' }],
       ['style.css', { path: 'style.css', text: 'body{margin:0;font-family:Arial,sans-serif;color:#222}h2{font-size:40px;outline:none}.card{background:#f4f4f4!important;padding:20px!important;border-radius:8px!important;box-shadow:0 1px 2px #0002!important;color:#333!important}.hero{background:url("assets/hero.png") center/cover}h4{font-size:12px}' }],
@@ -196,10 +202,14 @@
       const runId = crypto.randomUUID();
       const findings = state.result.findings.slice(0, 80).map(({ category, severity, title, file, line, evidence, fix }) =>
         ({ category, severity, title, file, line, evidence, fix }));
+      // The server accepts source files only. A normal folder also contains
+      // package.json, robots.txt or a README, and those must not reject the fix.
+      const fixFiles = state.files.filter((file) => fixable.test(file.path)).map(({ path, text }) => ({ path, content: text }));
+      if (!fixFiles.length) { showStatus('The fixer needs an HTML, CSS or JavaScript file. Open the folder that holds index.html.', true); return; }
       const response = await fetch('/api/fix', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-WebStyler-Session': session.token, 'X-WebStyler-Run': runId },
-        body: JSON.stringify({ entry: state.entry, files: state.files.map(({ path, text }) => ({ path, content: text })), assets: state.assets, findings }),
+        body: JSON.stringify({ entry: state.entry, files: fixFiles, assets: state.assets, findings }),
         signal: AbortSignal.timeout(15000)
       });
       const accepted = await response.json();
