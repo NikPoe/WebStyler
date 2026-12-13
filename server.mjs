@@ -1,6 +1,6 @@
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
-import { handleCodexEndpoint } from './codex-redesign.mjs';
+import { handleWebStylerEndpoint } from './redesign.mjs';
 
 const host = '127.0.0.1';
 const port = 8080;
@@ -25,7 +25,7 @@ const server = http.createServer(async (request, response) => {
   }
   const route = request.url.split('?')[0];
   if (route.startsWith('/api/')) {
-    await handleCodexEndpoint(request, response, route);
+    await handleWebStylerEndpoint(request, response, route);
     return;
   }
   if (request.method !== 'GET' && request.method !== 'HEAD') {

@@ -1,52 +1,185 @@
-// Provider selection and API shapes adapted from WebStyler test-backend (2a6783b).
+// Model connection settings for the Claude Code coding backend.
+//
+// Claude Code is always the coding backend. A connection only chooses which
+// model endpoint Claude Code uses. Anthropic-format endpoints are called by
+// Claude Code directly. OpenAI-format endpoints go through provider-bridge.mjs.
 import { fileURLToPath } from 'node:url';
-import { execFile } from 'node:child_process';
-import { claudeModels, testClaudeCode } from './claude-code.mjs';
+import { testClaudeCode } from './claude-code.mjs';
+import { openAiEndpoint, openAiModelsEndpoint } from './provider-bridge.mjs';
 
 for (const path of ['.env', 'backend/.env']) {
   try { process.loadEnvFile(fileURLToPath(new URL(path, import.meta.url))); }
   catch (error) { if (error.code !== 'ENOENT') throw error; }
 }
 
-// Curated model names, newest first. Model connection also lists the models a
-// key or a local server reports, so an older or newer name still works.
-const codexModels = ['gpt-6.2-sol', 'gpt-6.2-astra', 'gpt-6.1-terra', 'gpt-6-luna'];
-const openaiModels = ['gpt-6.2-astra', 'gpt-6.2-sol', 'gpt-6.1-terra', 'gpt-6-luna'];
+const claudeModels = ['sonnet', 'opus', 'haiku'];
+const openAiModels = ['gpt-6.2-astra', 'gpt-6.2-sol', 'gpt-6.1-terra', 'gpt-6-luna'];
 const anthropicModels = ['claude-fable-5-2', 'claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'];
+const modelPattern = /^[A-Za-z0-9][A-Za-z0-9._:\/@-]{0,199}$/;
 
-const specs = {
-  'claude-code': { label: 'Claude Code', model: process.env.CLAUDE_CODE_MODEL || 'sonnet', choices: claudeModels },
-  codex: { label: 'Codex CLI', model: process.env.CODEX_MODEL || '', choices: codexModels },
-  ollama: { label: 'Ollama', model: process.env.OLLAMA_MODEL || 'llama3.2', choices: [] },
-  openai: { label: 'OpenAI API', model: process.env.OPENAI_MODEL || '', key: process.env.OPENAI_API_KEY || '', choices: openaiModels },
-  anthropic: { label: 'Anthropic API', model: process.env.ANTHROPIC_MODEL || '', key: process.env.ANTHROPIC_API_KEY || '', choices: anthropicModels }
-};
-
-function baseUrl(value, defaultUrl) {
-  const url = new URL(value || defaultUrl);
+function checkedBase(value, fallback, label) {
+  let url;
+  try { url = new URL(String(value || fallback || '').trim()); }
+  catch { throw new Error('Enter the full base URL for ' + label + ', for example https://api.example.com/v1.'); }
   if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) {
-    throw new Error('Enter a plain HTTP or HTTPS base URL.');
+    throw new Error('Enter a plain HTTP or HTTPS base URL. Do not include a user name, password, query or hash.');
   }
   return url.href.replace(/\/+$/, '');
 }
 
-let ollamaUrl = baseUrl(process.env.OLLAMA_URL, 'http://127.0.0.1:11434');
-const openaiUrl = baseUrl(process.env.OPENAI_BASE_URL, 'https://api.openai.com');
-const anthropicUrl = baseUrl(process.env.ANTHROPIC_BASE_URL, 'https://api.anthropic.com');
-let current = Object.hasOwn(specs, process.env.MODEL_PROVIDER) ? process.env.MODEL_PROVIDER : 'claude-code';
-const configuredTimeout = Number(process.env.REQUEST_TIMEOUT_MS);
-const timeout = Number.isFinite(configuredTimeout) && configuredTimeout >= 5000
-  ? Math.min(configuredTimeout, 240000) : 180000;
+// Claude Code adds /v1/messages to the base URL, so an Anthropic-format base
+// must not end with /v1.
+function anthropicBase(value, fallback, label) {
+  return checkedBase(value, fallback, label).replace(/\/v1$/i, '');
+}
 
-export const codexExecutable = () => process.env.WEBSTYLER_CODEX || (process.platform === 'win32' ? 'codex.exe' : 'codex');
+function ollamaBase(value) {
+  const base = checkedBase(value, 'http://127.0.0.1:11434', 'Ollama');
+  return /\/v1$/i.test(base) ? base : base + '/v1';
+}
+
+const specs = {
+  'claude-code': {
+    label: 'Claude Code', group: 'Claude Code', mode: 'login', local: true,
+    base: '', key: '', model: process.env.CLAUDE_CODE_MODEL || 'sonnet', models: claudeModels,
+    requiresBaseUrl: false, requiresKey: false, showKey: false
+  },
+  openrouter: {
+    label: 'OpenRouter', group: 'One key, many models', mode: 'anthropic', credential: 'auth-token',
+    base: 'https://openrouter.ai/api', key: process.env.OPENROUTER_API_KEY || '',
+    model: process.env.OPENROUTER_MODEL || '', models: [],
+    requiresBaseUrl: true, requiresKey: true, showKey: true
+  },
+  anthropic: {
+    label: 'Anthropic API', group: 'Anthropic format', mode: 'anthropic', credential: 'api-key',
+    base: process.env.ANTHROPIC_BASE_URL || 'https://api.anthropic.com', key: process.env.ANTHROPIC_API_KEY || '',
+    model: process.env.ANTHROPIC_MODEL || '', models: anthropicModels,
+    requiresBaseUrl: true, requiresKey: true, showKey: true
+  },
+  deepseek: {
+    label: 'DeepSeek', group: 'Anthropic format', mode: 'anthropic', credential: 'auth-token',
+    base: 'https://api.deepseek.com/anthropic', key: process.env.DEEPSEEK_API_KEY || '',
+    model: process.env.DEEPSEEK_MODEL || 'deepseek-chat', models: ['deepseek-chat', 'deepseek-reasoner'],
+    requiresBaseUrl: true, requiresKey: true, showKey: true
+  },
+  kimi: {
+    label: 'Kimi (Moonshot)', group: 'Anthropic format', mode: 'anthropic', credential: 'auth-token',
+    base: 'https://api.moonshot.ai/anthropic', key: process.env.KIMI_API_KEY || process.env.MOONSHOT_API_KEY || '',
+    model: process.env.KIMI_MODEL || '', models: [],
+    requiresBaseUrl: true, requiresKey: true, showKey: true
+  },
+  glm: {
+    label: 'Z.ai GLM', group: 'Anthropic format', mode: 'anthropic', credential: 'auth-token',
+    base: 'https://api.z.ai/api/anthropic', key: process.env.ZAI_API_KEY || process.env.GLM_API_KEY || '',
+    model: process.env.GLM_MODEL || '', models: [],
+    requiresBaseUrl: true, requiresKey: true, showKey: true
+  },
+  minimax: {
+    label: 'MiniMax', group: 'Anthropic format', mode: 'anthropic', credential: 'auth-token',
+    base: 'https://api.minimax.io/anthropic', key: process.env.MINIMAX_API_KEY || '',
+    model: process.env.MINIMAX_MODEL || '', models: [],
+    requiresBaseUrl: true, requiresKey: true, showKey: true
+  },
+  openai: {
+    label: 'OpenAI', group: 'OpenAI format', mode: 'openai', local: false,
+    base: process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1', key: process.env.OPENAI_API_KEY || '',
+    model: process.env.OPENAI_MODEL || '', models: openAiModels,
+    requiresBaseUrl: true, requiresKey: true, showKey: true
+  },
+  nvidia: {
+    label: 'NVIDIA NIM', group: 'OpenAI format', mode: 'openai', local: false,
+    base: process.env.NVIDIA_BASE_URL || 'https://integrate.api.nvidia.com/v1',
+    key: process.env.NVIDIA_API_KEY || process.env.NIM_API_KEY || '',
+    model: process.env.NVIDIA_MODEL || '',
+    models: ['nvidia/nemotron-3-ultra-550b-a55b', 'moonshotai/kimi-k3.1-pro',
+      'mistralai/mistral-large-4-1t-a52b', 'z-ai/glm-5.3-flash', 'nvidia/nemotron-3.5-lightning-30b-a3b'],
+    requiresBaseUrl: true, requiresKey: true, showKey: true
+  },
+  groq: {
+    label: 'Groq', group: 'OpenAI format', mode: 'openai',
+    base: 'https://api.groq.com/openai/v1', key: process.env.GROQ_API_KEY || '',
+    model: process.env.GROQ_MODEL || '', models: ['llama-3.3-70b-versatile'],
+    requiresBaseUrl: true, requiresKey: true, showKey: true
+  },
+  mistral: {
+    label: 'Mistral', group: 'OpenAI format', mode: 'openai',
+    base: 'https://api.mistral.ai/v1', key: process.env.MISTRAL_API_KEY || '',
+    model: process.env.MISTRAL_MODEL || '', models: ['mistral-large-latest'],
+    requiresBaseUrl: true, requiresKey: true, showKey: true
+  },
+  together: {
+    label: 'Together AI', group: 'OpenAI format', mode: 'openai',
+    base: 'https://api.together.xyz/v1', key: process.env.TOGETHER_API_KEY || '',
+    model: process.env.TOGETHER_MODEL || '', models: [],
+    requiresBaseUrl: true, requiresKey: true, showKey: true
+  },
+  fireworks: {
+    label: 'Fireworks AI', group: 'OpenAI format', mode: 'openai',
+    base: 'https://api.fireworks.ai/inference/v1', key: process.env.FIREWORKS_API_KEY || '',
+    model: process.env.FIREWORKS_MODEL || '', models: [],
+    requiresBaseUrl: true, requiresKey: true, showKey: true
+  },
+  xai: {
+    label: 'xAI', group: 'OpenAI format', mode: 'openai',
+    base: 'https://api.x.ai/v1', key: process.env.XAI_API_KEY || '',
+    model: process.env.XAI_MODEL || '', models: ['grok-3'],
+    requiresBaseUrl: true, requiresKey: true, showKey: true
+  },
+  gemini: {
+    label: 'Google Gemini', group: 'OpenAI format', mode: 'openai',
+    base: 'https://generativelanguage.googleapis.com/v1beta/openai', key: process.env.GEMINI_API_KEY || '',
+    model: process.env.GEMINI_MODEL || '', models: ['gemini-2.5-pro'],
+    requiresBaseUrl: true, requiresKey: true, showKey: true
+  },
+  ollama: {
+    label: 'Ollama (local)', group: 'Local', mode: 'openai', local: true,
+    base: ollamaBase(process.env.OLLAMA_URL), key: process.env.OLLAMA_API_KEY || '',
+    model: process.env.OLLAMA_MODEL || 'llama3.2', models: [],
+    requiresBaseUrl: true, requiresKey: false, showKey: false
+  },
+  lmstudio: {
+    label: 'LM Studio (local)', group: 'Local', mode: 'openai', local: true,
+    base: 'http://127.0.0.1:1234/v1', key: process.env.LMSTUDIO_API_KEY || '',
+    model: process.env.LMSTUDIO_MODEL || '', models: [],
+    requiresBaseUrl: true, requiresKey: false, showKey: false
+  },
+  'custom-anthropic': {
+    label: 'Custom (Anthropic format)', group: 'Custom', mode: 'anthropic', credential: 'auth-token',
+    base: process.env.CUSTOM_ANTHROPIC_BASE_URL || '', key: process.env.CUSTOM_ANTHROPIC_API_KEY || '',
+    model: process.env.CUSTOM_ANTHROPIC_MODEL || '', models: [],
+    requiresBaseUrl: true, requiresKey: false, showKey: true
+  },
+  'custom-openai': {
+    label: 'Custom (OpenAI format)', group: 'Custom', mode: 'openai',
+    base: process.env.CUSTOM_OPENAI_BASE_URL || '', key: process.env.CUSTOM_OPENAI_API_KEY || '',
+    model: process.env.CUSTOM_OPENAI_MODEL || '', models: [],
+    requiresBaseUrl: true, requiresKey: false, showKey: true
+  }
+};
+
+let current = Object.hasOwn(specs, process.env.MODEL_PROVIDER) ? process.env.MODEL_PROVIDER : 'claude-code';
+if (process.env.MODEL_NAME) specs[current].model = process.env.MODEL_NAME.trim();
+if (current !== 'claude-code') {
+  if (process.env.MODEL_BASE_URL) {
+    specs[current].base = specs[current].mode === 'anthropic'
+      ? anthropicBase(process.env.MODEL_BASE_URL, specs[current].base, specs[current].label)
+      : checkedBase(process.env.MODEL_BASE_URL, specs[current].base, specs[current].label);
+  }
+  if (process.env.MODEL_API_KEY) specs[current].key = process.env.MODEL_API_KEY.trim();
+}
+
+const configuredTimeout = Number(process.env.REQUEST_TIMEOUT_MS);
+const testTimeout = Number.isFinite(configuredTimeout) && configuredTimeout >= 5000
+  ? Math.min(configuredTimeout, 120000) : 60000;
 
 export function modelSettings() {
   return {
     provider: current,
-    ollamaUrl,
     providers: Object.entries(specs).map(([id, value]) => ({
-      id, label: value.label, model: value.model, models: value.choices ?? [],
-      requiresKey: Object.hasOwn(value, 'key'), keySet: Boolean(value.key)
+      id, label: value.label, group: value.group, mode: value.mode,
+      model: value.model, models: value.models ?? [], baseUrl: value.base,
+      requiresBaseUrl: value.requiresBaseUrl, requiresKey: value.requiresKey, showKey: value.showKey,
+      keySet: Boolean(value.key)
     }))
   };
 }
@@ -55,116 +188,144 @@ export function setModelSettings(input) {
   const id = input?.provider;
   if (typeof id !== 'string' || !Object.hasOwn(specs, id)) throw new Error('Choose a supported model provider.');
   const next = { ...specs[id] };
-  let nextOllama = ollamaUrl;
   if (typeof input.model === 'string') {
     const model = input.model.trim();
     if (model.length > 200 || /[\x00-\x1f]/.test(model)) throw new Error('Enter a valid model name.');
-    if (model && ['claude-code', 'codex'].includes(id) && !/^[a-z0-9][a-z0-9._:-]{0,199}$/i.test(model)) {
-      throw new Error(id === 'claude-code'
-        ? 'Use a model alias such as sonnet, opus or haiku, or a full model name.'
-        : 'Use a Codex model name such as gpt-6.2-sol.');
+    if (model && !modelPattern.test(model)) {
+      throw new Error('Use a model name without spaces, for example deepseek-chat or anthropic/claude-sonnet-4.5.');
     }
-    next.model = model;
+    next.model = model || (id === 'claude-code' ? 'sonnet' : '');
   }
-  if (id === 'ollama' && typeof input.ollamaUrl === 'string' && input.ollamaUrl !== ollamaUrl) {
-    const address = baseUrl(input.ollamaUrl.trim(), 'http://127.0.0.1:11434');
-    const hostname = new URL(address).hostname;
-    if (!['localhost', '127.0.0.1', '[::1]'].includes(hostname)) {
-      throw new Error('Enter a local Ollama address. For a trusted remote server, set OLLAMA_URL at startup.');
-    }
-    nextOllama = address;
+  if (next.requiresBaseUrl) {
+    if (typeof input.baseUrl !== 'string' || !input.baseUrl.trim()) throw new Error('Enter the base URL for ' + next.label + '.');
+    next.base = next.mode === 'anthropic'
+      ? anthropicBase(input.baseUrl.trim(), next.base, next.label)
+      : checkedBase(input.baseUrl.trim(), next.base, next.label);
   }
-  if (Object.hasOwn(next, 'key')) {
-    if (input.clearKey === true) next.key = '';
-    else if (typeof input.apiKey === 'string' && input.apiKey.trim()) {
-      const key = input.apiKey.trim();
-      if (key.length > 500 || /[\x00-\x20\x7f]/.test(key)) throw new Error('The API key is invalid.');
-      next.key = key;
-    }
+  if (input.clearKey === true) next.key = '';
+  else if (typeof input.apiKey === 'string' && input.apiKey.trim()) {
+    const key = input.apiKey.trim();
+    if (key.length > 500 || /[\x00-\x20\x7f]/.test(key)) throw new Error('The API key is invalid.');
+    next.key = key;
   }
+  if (next.requiresKey && !next.key) throw new Error('Add the ' + next.label + ' API key.');
   specs[id] = next;
-  ollamaUrl = nextOllama;
   current = id;
   return modelSettings();
 }
 
 export function modelConnection({ listOnly = false } = {}) {
   const info = specs[current];
-  if (Object.hasOwn(info, 'key') && !info.key) throw new Error('Add the ' + info.label + ' key in Model connection first.');
-  if (!listOnly && current !== 'codex' && !info.model) throw new Error('Select or enter a model in Model connection first.');
-  return { id: current, ...info, base: { ollama: ollamaUrl, openai: openaiUrl, anthropic: anthropicUrl }[current] };
+  if (info.mode !== 'login') {
+    if (!info.base) throw new Error('Add the base URL for ' + info.label + ' in Model connection first.');
+    if (info.requiresKey && !info.key) throw new Error('Add the ' + info.label + ' API key in Model connection first.');
+    if (!listOnly && !info.model) throw new Error('Select or enter a model in Model connection first.');
+  }
+  return {
+    id: current, label: info.label, mode: info.mode, credential: info.credential,
+    model: info.model || (info.mode === 'login' ? 'sonnet' : ''),
+    base: info.base, key: info.key
+  };
 }
 
-function publicHeaders(connection) {
-  if (connection.id === 'openai') return { authorization: 'Bearer ' + connection.key };
-  if (connection.id === 'anthropic') return { 'x-api-key': connection.key, 'anthropic-version': '2023-06-01' };
-  return {};
+function authHeaders(connection) {
+  if (connection.mode === 'anthropic') {
+    const headers = { 'anthropic-version': '2023-06-01' };
+    if (connection.key) {
+      if (connection.credential === 'api-key') headers['x-api-key'] = connection.key;
+      else headers.authorization = 'Bearer ' + connection.key;
+    }
+    return headers;
+  }
+  return connection.key ? { authorization: 'Bearer ' + connection.key } : {};
 }
 
-async function request(connection, route, body, maxTime) {
+function httpError(label, status) {
+  return new Error(label + ' returned HTTP ' + status + '.' +
+    (status === 401 || status === 403 ? ' Check the API key and its permissions.' :
+      status === 404 ? ' Check the base URL and the model name.' :
+        status === 429 ? ' Check rate limits and quota.' : ' Check the selected model and endpoint.'));
+}
+
+async function fetchJson(url, options, timeout, label) {
+  let response;
   try {
-    const response = await fetch(connection.base + route, {
-      method: body ? 'POST' : 'GET',
-      headers: { ...publicHeaders(connection), ...(body ? { 'content-type': 'application/json' } : {}) },
-      ...(body ? { body: JSON.stringify(body) } : {}),
-      signal: AbortSignal.timeout(maxTime),
+    response = await fetch(url, {
+      ...options,
+      signal: AbortSignal.timeout(timeout),
       redirect: 'error'
     });
-    if (!response.ok) throw new Error(connection.label + ' returned HTTP ' + response.status +
-      (response.status === 401 || response.status === 403 ? '. Check the API key and its permissions.' :
-        response.status === 429 ? '. Check rate limits and quota.' : '. Check the selected model and endpoint.'));
-    return await response.json();
   } catch (error) {
-    if (error.name === 'TimeoutError') throw new Error(connection.label + ' did not respond before the timeout.');
-    if (error instanceof TypeError || error instanceof SyntaxError) throw new Error('Could not read the response from ' + connection.label + '. Check the endpoint and connection.');
+    if (error.name === 'TimeoutError') throw new Error(label + ' did not respond before the timeout.');
+    if (error instanceof TypeError) throw new Error('Could not reach ' + label + '. Check the base URL and the connection.');
     throw error;
   }
+  const text = await response.text();
+  let data = null;
+  try { data = JSON.parse(text); } catch { /* Keep the status and a short text below. */ }
+  if (!response.ok) {
+    const raw = data?.error?.message || data?.message || data?.detail || text.replace(/\s+/g, ' ').slice(0, 240);
+    const detail = typeof raw === 'string' ? raw : '';
+    const error = httpError(label, response.status);
+    if (detail) error.message += ' ' + detail.slice(0, 240);
+    throw error;
+  }
+  return data;
+}
+
+async function listModels(connection) {
+  const url = connection.mode === 'anthropic'
+    ? connection.base.replace(/\/+$/, '') + '/v1/models?limit=100'
+    : openAiModelsEndpoint(connection.base);
+  const data = await fetchJson(url, { headers: authHeaders(connection) }, testTimeout, connection.label);
+  const items = Array.isArray(data?.data) ? data.data : Array.isArray(data?.models) ? data.models : [];
+  return [...new Set(items.map((item) => typeof item === 'string' ? item : item?.id)
+    .filter((id) => typeof id === 'string' && id.length < 201))].sort().slice(0, 300);
+}
+
+async function pingModel(connection) {
+  const line = [{ role: 'user', content: 'Reply with OK.' }];
+  if (connection.mode === 'anthropic') {
+    const url = connection.base.replace(/\/+$/, '') + '/v1/messages';
+    const body = { model: connection.model, max_tokens: 64, messages: line };
+    const data = await fetchJson(url, {
+      method: 'POST', headers: { ...authHeaders(connection), 'content-type': 'application/json' }, body: JSON.stringify(body)
+    }, testTimeout, connection.label);
+    const text = (data?.content || []).filter((block) => block.type === 'text').map((block) => block.text).join('');
+    if (!text.trim()) throw new Error(connection.label + ' is reachable but returned no text.');
+    return;
+  }
+  const send = (body) => fetchJson(openAiEndpoint(connection.base), {
+    method: 'POST', headers: { ...authHeaders(connection), 'content-type': 'application/json' }, body: JSON.stringify(body)
+  }, testTimeout, connection.label);
+  let data;
+  try { data = await send({ model: connection.model, max_tokens: 512, messages: line, stream: false }); }
+  catch (error) {
+    if (!/max_completion_tokens/i.test(error.message)) throw error;
+    data = await send({ model: connection.model, max_completion_tokens: 512, messages: line, stream: false });
+  }
+  const text = data?.choices?.[0]?.message?.content;
+  if (typeof text !== 'string' || !text.trim()) throw new Error(connection.label + ' is reachable but returned no text.');
 }
 
 export async function testModelConnection() {
   const connection = modelConnection({ listOnly: true });
-  if (connection.id === 'claude-code') return testClaudeCode();
-  if (connection.id === 'codex') {
-    await new Promise((resolve, reject) => {
-      execFile(codexExecutable(), ['login', 'status'], { timeout: 10000, windowsHide: true }, (error) =>
-        error ? reject(new Error('Codex CLI is unavailable or not signed in. Run codex login in your terminal.')) : resolve());
-    });
-    return { label: connection.label, models: [] };
+  if (connection.mode === 'login') return testClaudeCode();
+  let models = [];
+  let listError = null;
+  try {
+    models = await listModels(connection);
+  } catch (error) { listError = error; }
+  // Some providers publish a model list without a key. A test prompt is the
+  // only way to prove that the key and the selected model really work.
+  if (connection.model) {
+    await pingModel(connection);
+    return {
+      label: connection.label, models,
+      note: models.length ? 'The key and the model work.' : 'The model answered. It did not list models.'
+    };
   }
-  const route = connection.id === 'ollama' ? '/api/tags' : connection.id === 'anthropic' ? '/v1/models?limit=100' : '/v1/models';
-  const payload = await request(connection, route, null, 10000);
-  const items = connection.id === 'ollama' ? payload.models?.map((item) => item.name) : payload.data?.map((item) => item.id);
-  const models = [...new Set((items ?? []).filter((id) => typeof id === 'string' && id.length < 201))].sort().slice(0, 250);
-  return { label: connection.label, models };
-}
-
-export async function askProvider(connection, prompt, schema) {
-  const messages = [{ role: 'user', content: prompt }];
-  const cap = 16384;
-  const common = { model: connection.model, messages };
-  let result;
-  let text;
-  if (connection.id === 'ollama') {
-    result = await request(connection, '/api/chat', {
-      ...common, stream: false, format: schema,
-      options: { num_ctx: Math.min(131072, Math.max(16384, Math.ceil(prompt.length / 2.5) + cap)), num_predict: cap, temperature: 0.3 }
-    }, timeout);
-    text = result.message?.content;
-    if (result.done_reason === 'length') throw new Error('Ollama reached its output limit. Try a smaller project or another model.');
-  } else if (connection.id === 'anthropic') {
-    result = await request(connection, '/v1/messages', {
-      ...common, max_tokens: cap, output_config: { format: { type: 'json_schema', schema } }
-    }, timeout);
-    text = result.content?.filter((block) => block.type === 'text').map((block) => block.text).join('');
-    if (result.stop_reason === 'max_tokens') throw new Error('Anthropic API reached its output limit. Try a smaller project.');
-  } else {
-    result = await request(connection, '/v1/chat/completions', {
-      ...common, max_completion_tokens: cap,
-      response_format: { type: 'json_schema', json_schema: { name: 'website_redesign', strict: true, schema } }
-    }, timeout);
-    text = result.choices?.[0]?.message?.content;
-    if (result.choices?.[0]?.finish_reason === 'length') throw new Error('OpenAI API reached its output limit. Try a smaller project.');
-  }
-  try { return JSON.parse(text); }
-  catch { throw new Error(connection.label + ' did not return a valid redesign. Check whether the model supports structured JSON output.'); }
+  if (listError) throw new Error(listError.message + ' Add the model name, then save and test again.');
+  if (!models.length) throw new Error(connection.label + ' is reachable but listed no models. Type the model name, then save and test again.');
+  return { label: connection.label, models, note: 'Choose a model above, then test again to check the key.' };
 }

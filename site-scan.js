@@ -71,16 +71,16 @@
   function renderFix(result) {
     const provider = fixed?.providerLabel || providerLabel;
     if (fixed) {
-      return '<section class="scan-fix"><h3>' + esc(provider) + ' patch ready</h3><p>' + esc(fixed.summary || 'The patch is ready to review.') +
+      return '<section class="scan-fix"><h3>Patch ready · ' + esc(provider) + '</h3><p>' + esc(fixed.summary || 'The patch is ready to review.') +
         '</p><p><b>' + fixed.files.length + (fixed.files.length === 1 ? ' file' : ' files') + ' changed.</b> Review the new text, then download the corrected website.</p>' +
         '<div class="scan-diff">' + fixed.files.map((file) => '<details><summary>' + esc(file.path) + '</summary><pre>' + esc(file.content) + '</pre></details>').join('') +
         '</div><div class="fe-buttons"><button type="button" class="button primary" data-act="download">Download fixed website (ZIP)</button>' +
         '<button type="button" class="button" data-act="clear-fix">Discard patch</button></div></section>';
     }
-    return '<section class="scan-fix"><h3>Fix these bugs with ' + esc(provider) + '</h3><p>The coding backend reads the findings and the source, then returns only the files it changed. ' +
+    return '<section class="scan-fix"><h3>Fix these bugs with Claude Code</h3><p>Claude Code reads the findings and the source, then returns only the files it changed. It uses ' + esc(provider) + '. ' +
       'You review every change before you download the result. Nothing is written to your disk folder.</p>' +
       '<div class="fe-buttons"><button type="button" class="button primary" data-act="fix"' + (fixing || !result.findings.length ? ' disabled' : '') + '>' +
-      (fixing ? 'Fixing…' : 'Fix ' + result.findings.length + (result.findings.length === 1 ? ' finding' : ' findings') + ' with ' + esc(provider)) + '</button>' +
+      (fixing ? 'Fixing…' : 'Fix ' + result.findings.length + (result.findings.length === 1 ? ' finding' : ' findings') + ' with Claude Code') + '</button>' +
       '<button type="button" class="button" data-act="model">Model connection</button></div></section>';
   }
 
@@ -126,7 +126,7 @@
       await WebStylerModels.open((settings) => {
         providerLabel = settings.providers.find((item) => item.id === settings.provider)?.label || providerLabel;
         render();
-        showStatus('Model connection saved: ' + providerLabel + '.');
+        showStatus(providerLabel === 'Claude Code' ? 'Model connection saved. Claude Code uses your signed-in account.' : 'Model connection saved. Claude Code uses ' + providerLabel + '.');
       });
     }
     if (action === 'clear-fix') { fixed = null; render(); }
@@ -214,7 +214,7 @@
       });
       const accepted = await response.json();
       if (!response.ok || accepted.runId !== runId) throw new Error(accepted.error || 'WebStyler did not accept the fix request.');
-      showStatus((accepted.providerLabel || 'Claude Code') + ' is fixing the findings…');
+      showStatus((accepted.providerLabel || 'Claude Code') === 'Claude Code' ? 'Claude Code is fixing the findings…' : 'Claude Code is fixing the findings with ' + accepted.providerLabel + '…');
       const deadline = Date.now() + 525000;
       let outages = 0;
       while (Date.now() < deadline) {

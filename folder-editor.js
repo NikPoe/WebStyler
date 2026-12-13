@@ -53,7 +53,7 @@
     node.dataset.error = String(error);
   }
   function textFile(path, value) { return { path, text: value }; }
-  const displayProvider = (label) => label === 'Codex CLI' ? 'Codex' : label;
+  const displayProvider = (label) => label || 'Claude Code';
   function updateModel(settings) {
     selectedProvider = settings.providers.find((item) => item.id === settings.provider)?.label || 'Claude Code';
     updateControls();
@@ -602,10 +602,11 @@
       button.disabled = ['proposal', 'compare'].includes(button.dataset.feVersion) && !proposal?.files.length;
     }
     $('[data-fe="run"]').disabled = !entry || working;
-    const activeLabel = displayProvider(working && pendingRun?.providerLabel ? pendingRun.providerLabel : selectedProvider);
-    $('[data-fe="run"]').textContent = working ? activeLabel + ' is redesigning…' : 'Redesign with ' + activeLabel + ' ↗';
-    $('#fe-provider').textContent = selectedProvider;
-    $('#fe-provider-notice').textContent = 'A redesign shares the editable source with ' + displayProvider(selectedProvider) + '. Imported scripts stay inactive in the preview.';
+    $('[data-fe="run"]').textContent = working ? 'Claude Code is redesigning…' : 'Redesign with Claude Code ↗';
+    $('#fe-provider').textContent = selectedProvider === 'Claude Code' ? 'Claude Code' : 'Claude Code · ' + selectedProvider;
+    $('#fe-provider-notice').textContent = selectedProvider === 'Claude Code'
+      ? 'Claude Code uses your signed-in account. Imported scripts stay inactive in the preview.'
+      : 'Claude Code sends the editable source to ' + displayProvider(selectedProvider) + ' only when you start a run. Imported scripts stay inactive in the preview.';
     $('[data-fe="export"]').disabled = !entry;
     $('[data-fe="restore"]').disabled = !prior || working;
     const hasSource = typeof files.get(selected)?.text === 'string';
@@ -645,8 +646,9 @@
   function renderReview() {
     if (proposal && !proposal.files.some((edit) => edit.path === reviewPath)) reviewPath = proposal.files[0]?.path ?? '';
     const label = displayProvider(proposal?.providerLabel || 'Claude Code');
-    $('#fe-review-title').textContent = proposal ? label + ' proposal' : 'Model proposal';
-    $('#fe-frame-label').textContent = label + ' proposal';
+    const proposalLabel = label === 'Claude Code' ? 'Claude Code proposal' : 'Claude Code proposal · ' + label;
+    $('#fe-review-title').textContent = proposal ? proposalLabel : 'Model proposal';
+    $('#fe-frame-label').textContent = proposalLabel;
     $('#fe-summary').textContent = proposal?.summary ?? 'Run a redesign to review its changes here.';
     const edited = proposal?.files.find((file) => file.path === reviewPath);
     $('#fe-review-path').replaceChildren(...(proposal?.files ?? []).map((file) => new Option(file.path, file.path)));
@@ -676,7 +678,7 @@
     const withReview = finishMode;
     const runId = crypto.randomUUID();
     updateControls();
-    note('Submitting the website to ' + displayProvider(selectedProvider) + '…');
+    note(selectedProvider === 'Claude Code' ? 'Claude Code is starting the redesign…' : 'Claude Code is sending the website to ' + displayProvider(selectedProvider) + '…');
     try {
       const session = await fetch('/api/editor-session', { signal: AbortSignal.timeout(10000) }).then((res) => res.json());
       const { source, media } = prepareSource(runId);
@@ -758,8 +760,9 @@
           const extra = proposal.qualityPass === 'reviewed' ? ' The polish pass is complete.' :
             proposal.qualityPass === 'skipped' ? ' The first draft is ready; the polish pass did not finish.' : '';
           const label = displayProvider(proposal.providerLabel || run.providerLabel || 'Claude Code');
-          note(proposal.files.length ? label + ' proposed changes to ' + proposal.files.length + (proposal.files.length === 1 ? ' file.' : ' files.') + extra :
-            label + ' returned no changes. Try a higher intensity or describe what should look different.', !proposal.files.length);
+          const actor = label === 'Claude Code' ? 'Claude Code' : 'Claude Code with ' + label;
+          note(proposal.files.length ? actor + ' proposed changes to ' + proposal.files.length + (proposal.files.length === 1 ? ' file.' : ' files.') + extra :
+            actor + ' returned no changes. Try a higher intensity or describe what should look different.', !proposal.files.length);
           refresh();
           return;
         }
@@ -772,8 +775,9 @@
         }
         const seconds = Math.floor((Date.now() - run.started) / 1000);
         const label = displayProvider(status.providerLabel || run.providerLabel || 'Claude Code');
-        const message = status.phase === 'review' ? 'Pass 2 of 2 · First draft ready. ' + label + ' is refining it.' :
-          (run.withReview ? 'Pass 1 of 2 · ' : '') + label + ' is creating the design.';
+        const actor = label === 'Claude Code' ? 'Claude Code' : 'Claude Code with ' + label;
+        const message = status.phase === 'review' ? 'Pass 2 of 2 · First draft ready. ' + actor + ' is refining it.' :
+          (run.withReview ? 'Pass 1 of 2 · ' : '') + actor + ' is creating the design.';
         note(message + ' ' + seconds + ' s elapsed.');
         await new Promise((resolve) => setTimeout(resolve, 2000));
       }
@@ -812,7 +816,10 @@
       try { await loadExample(); } catch (error) { note(error.message, true); }
     }
     if (action === 'run') await runRedesign();
-    if (action === 'model-settings') await WebStylerModels.open((settings) => { updateModel(settings); note('Model connection saved: ' + selectedProvider + '.'); });
+    if (action === 'model-settings') await WebStylerModels.open((settings) => {
+      updateModel(settings);
+      note(selectedProvider === 'Claude Code' ? 'Model connection saved. Claude Code uses your signed-in account.' : 'Model connection saved. Claude Code uses ' + selectedProvider + '.');
+    });
     if (action === 'retry') await runRedesign(true);
     if (action === 'add') { $('#fe-new-file').hidden = false; $('#fe-new-path').focus(); }
     if (action === 'save-code') updateCode(false, true);

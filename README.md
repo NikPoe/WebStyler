@@ -12,13 +12,13 @@ The workspace has a dark and a light theme. The button in the top bar switches t
 
 Open **Website Editor** and choose **Open folder**, **Upload files or ZIP**, or **Load working example**. You can also drop files onto the canvas. A folder or ZIP keeps its relative paths. For a framework site, open its static export. There is no web-address import.
 
-The coding backend is the signed-in Claude Code CLI. Run `claude auth login` once if needed. If Node cannot find the executable, set `WEBSTYLER_CLAUDE` to its absolute path before `npm start`. Codex CLI, Ollama and the OpenAI and Anthropic APIs are also selectable under **Model connection**.
+The coding backend is always the Claude Code CLI. Run `claude auth login` once if you want to use your Claude subscription. If Node cannot find the executable, set `WEBSTYLER_CLAUDE` to its absolute path before `npm start`. You can also use an API provider without a Claude subscription. Open **Model connection**, choose a provider, and enter its base URL, API key and model.
 
 Choose a style and a **Redesign intensity**. **Design details** adds an accent colour, the motion level, a type pairing and a corner radius. Then tell the model what to keep or change.
 
-Clicking **Redesign with Claude Code** sends the editable source and the asset names to the selected model. The adapter runs the CLI in print mode with no tools, no MCP servers, no skills and no session files. The model returns complete files in one JSON answer.
+Clicking **Redesign with Claude Code** sends the editable source and the asset names to the selected model endpoint. Claude Code runs in print mode with no tools, no MCP servers, no skills, no session files and a short system prompt. The model returns complete files in one JSON answer. For an OpenAI-format provider, a small local adapter translates each request; it listens on `127.0.0.1` only and is not reachable from the network.
 
-A run uses one model call. The optional **Polish pass** adds a second review call for a better finish, and takes longer. The first draft appears in Preview while the polish pass runs. The editor reconnects to a running job after a reload while the same server is up.
+A run uses one model call. The optional **Polish pass** adds a second review call for a better finish, and takes longer. The first draft appears in Preview while the polish pass runs. The editor reconnects to a running job after a reload while the same server is up. A run on a custom provider stops after 10 minutes; a slow model needs a smaller folder or a faster model.
 
 The proposal opens as a rendered comparison. Use **Review** for the changed file list and **Show source changes** for the replacement text. Apply or discard it, then export the draft as a ZIP. Imported scripts stay inactive in the preview; the export keeps them. The folder on disk is never touched.
 
@@ -42,11 +42,18 @@ The backend returns only the changed files, and every change is shown before use
 
 ## Model connection
 
-Open **Model connection** in the editor or the scanner to choose a provider and a model. Claude Code is the default: `sonnet`, `opus` and `haiku` follow the latest version, and a full model name also works. Codex CLI uses its signed-in CLI and accepts names such as `gpt-6.2-sol`. API providers list their current models. Any other model name that the provider or CLI supports is accepted.
+Claude Code is the coding backend for every run. **Model connection** only chooses which model Claude Code uses.
 
-**Save and test** checks the provider and lists the models it reports, without sending source files.
+- **Claude Code**: uses the signed-in Claude Code CLI. `sonnet`, `opus` and `haiku` follow the newest version; a full model name also works.
+- **OpenRouter**: one key for many models. The base URL is `https://openrouter.ai/api` and uses OpenRouter's Anthropic-compatible endpoint.
+- **Anthropic format**: Anthropic API, DeepSeek, Kimi, Z.ai GLM and MiniMax. Claude Code calls these endpoints directly.
+- **OpenAI format**: OpenAI, NVIDIA NIM, Groq, Mistral, Together, Fireworks, xAI and Google Gemini. A local adapter translates the request. It runs on this computer and does not accept connections from the network. The adapter sends the key as `Authorization: Bearer`. For a gateway that uses a different header, place an OpenAI-compatible gateway in front of it.
+- **NVIDIA NIM**: the base URL is `https://integrate.api.nvidia.com/v1`. Create the key at [build.nvidia.com](https://build.nvidia.com/settings/api-keys) and select the **Public API Endpoints** scope. A key without that scope gets HTTP 403. The model list is public, so only the test prompt proves the key works.
+- **Azure OpenAI**: not a separate preset. Its `api-key` header and deployment query string differ from the OpenAI format. Use an OpenAI-compatible gateway, or a custom endpoint that accepts `Authorization: Bearer`.
+- **Local**: Ollama and LM Studio.
+- **Custom**: any Anthropic-format or OpenAI-format endpoint. Enter its base URL, key and model.
 
-Settings and keys entered in the interface last for the current server session. To keep defaults across restarts, copy `.env.example` to `.env` and fill in the values you need. Startup environment variables take precedence. Only trusted endpoints should be set with `OPENAI_BASE_URL` or `ANTHROPIC_BASE_URL`.
+Choose a provider, then check the base URL, model and key. **Save and test** lists the models the endpoint reports. When a model is set, it also sends a tiny test prompt with no website source, so a rejected key or a missing model fails at once. If an endpoint does not list models, the test prompt alone checks the model name. Keys entered in the interface last for the current server session. To keep settings across restarts, copy `.env.example` to `.env` and set `MODEL_PROVIDER`, `MODEL_BASE_URL`, `MODEL_API_KEY` and `MODEL_NAME`. Only use trusted endpoints. A custom endpoint receives the website source when you start a run.
 
 ## Design prompt
 

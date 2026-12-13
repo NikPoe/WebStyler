@@ -1,9 +1,5 @@
-import { execFile } from 'node:child_process';
-import { mkdtemp, readFile, rmdir, unlink, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
-import { askProvider, codexExecutable, modelConnection, modelSettings, setModelSettings, testModelConnection } from './model-providers.mjs';
+import { modelConnection, modelSettings, setModelSettings, testModelConnection } from './model-providers.mjs';
 import { askClaudeCode } from './claude-code.mjs';
 
 const sessionKey = randomBytes(32).toString('hex');
@@ -43,17 +39,6 @@ function designLine(design) {
   return 'Design details from the editor: ' + parts.join('. ') + '. Apply them unless they would harm contrast, legibility or the project facts.';
 }
 
-const schema = {
-  type: 'object', additionalProperties: false, required: ['summary', 'files'],
-  properties: {
-    summary: { type: 'string' },
-    files: { type: 'array', items: {
-      type: 'object', additionalProperties: false, required: ['path', 'content'],
-      properties: { path: { type: 'string' }, content: { type: 'string' } }
-    } }
-  }
-};
-
 function isSafePath(value) {
   return typeof value === 'string' && value.length < 230 && !/[\\:?#\u0000-\u001f]/.test(value) &&
     value.split('/').every((part) => part && !part.startsWith('.') && !['node_modules', 'vendor'].includes(part.toLowerCase()));
@@ -78,38 +63,6 @@ function parseProject(body) {
   const assets = Array.isArray(body.assets) ? body.assets.filter(isSafePath).slice(0, 400) : [];
   return { entry: body.entry, style: body.style, intensity: body.intensity, files: body.files, assets, finish: body.finish === true,
     goal: typeof body.goal === 'string' ? body.goal.slice(0, 1800) : '', design: parseDesign(body.design) };
-}
-
-async function askCodex(prompt, model) {
-  const chosen = /^[a-z0-9][a-z0-9._:-]{0,199}$/i.test(model ?? '') ? model : '';
-  const directory = await mkdtemp(join(tmpdir(), 'webstyler-codex-'));
-  try {
-    const schemaFile = join(directory, 'output-schema.json');
-    const outputFile = join(directory, 'proposal.json');
-    await writeFile(schemaFile, JSON.stringify(schema), 'utf8');
-    const executable = codexExecutable();
-    const args = ['exec', '--ignore-user-config', '--ignore-rules', '--ephemeral', '--skip-git-repo-check',
-      '--sandbox', 'read-only', '--disable', 'shell_tool', '-c', 'approval_policy="never"', '-c', 'web_search="disabled"',
-      ...(chosen ? ['--model', chosen] : []),
-      '--cd', directory, '--output-schema', schemaFile, '--output-last-message', outputFile, '-'];
-    await new Promise((resolve, reject) => {
-      const child = execFile(executable, args, { cwd: directory, windowsHide: true, timeout: 240000, maxBuffer: 1500000 }, (error, _stdout, stderr) => {
-        if (!error) return resolve();
-        if (error.code === 'ENOENT') return reject(new Error('Codex CLI was not found. Set WEBSTYLER_CODEX to the path to the executable.'));
-        if (error.killed) return reject(new Error('Codex timed out. Try a smaller website folder.'));
-        if (/log in|not authenticated|unauthorized|401/i.test(stderr)) return reject(new Error('Codex is not signed in. Run codex login and try again.'));
-        if (/rate limit|usage limit|insufficient_quota|429/i.test(stderr)) return reject(new Error('Codex reached its usage limit. Try again when usage resets.'));
-        console.error('Codex redesign failed:', error.code);
-        reject(new Error('Codex could not complete the proposal. Check the local Codex installation and try again.'));
-      });
-      child.stdin.on('error', () => {});
-      child.stdin.end(prompt, 'utf8');
-    });
-    return JSON.parse(await readFile(outputFile, 'utf8'));
-  } finally {
-    await Promise.allSettled(['output-schema.json', 'proposal.json'].map((name) => unlink(join(directory, name))));
-    await rmdir(directory).catch(() => {});
-  }
 }
 
 function validateProposal(project, output) {
@@ -180,9 +133,7 @@ function parseFix(body) {
 }
 
 async function askModel(connection, prompt, effort) {
-  return connection.id === 'codex' ? await askCodex(prompt, connection.model)
-    : connection.id === 'claude-code' ? await askClaudeCode(prompt, connection.model, effort)
-      : await askProvider(connection, prompt, schema);
+  return await askClaudeCode(prompt, connection.model, effort, connection);
 }
 
 async function propose(project, connection, showFirstProposal) {
@@ -247,7 +198,7 @@ async function readJson(request, maxBytes) {
   return JSON.parse(Buffer.concat(chunks).toString('utf8'));
 }
 
-export async function handleCodexEndpoint(request, response, path) {
+export async function handleWebStylerEndpoint(request, response, path) {
   if (path === '/api/editor-session' && request.method === 'GET') return json(response, 200, { token: sessionKey });
   const origin = request.headers.origin;
   const supplied = Buffer.from(request.headers['x-webstyler-session'] ?? '');
